@@ -1,0 +1,147 @@
+{
+  "nome": "Jhoni Eldor Schulz",
+  "empresa": "Huppers Soluções Inteligentes",
+  "resumo": "Mestre em Engenharia de Sistemas Dinâmicos e Energéticos (UNIOESTE) e Bacharel em Sistemas de Informação. Mais de 10 anos entre engenharia, computação e IA: sistemas especialistas, fluxo de potência e smart grids, integrações ERP/e-commerce, GIS, apps mobile e middlewares Kotlin/Spring Boot. Professor de IA, Ciência de Dados e Engenharia de Software.",
+  "skills": {
+    "fortes": [
+      "java",
+      "kotlin",
+      "spring boot",
+      "python",
+      "inteligência artificial",
+      "machine learning",
+      "deep learning",
+      "ciência de dados",
+      "integração",
+      "erp",
+      "api",
+      "microsserviços",
+      "angular",
+      "typescript",
+      "node",
+      "nestjs",
+      "gis",
+      "geoprocessamento",
+      "ia",
+      "backend",
+      "sistemas especialistas"
+    ],
+    "medias": [
+      "ionic",
+      "android",
+      "ios",
+      "mobile",
+      "flutter",
+      "sql",
+      "postgresql",
+      "oracle",
+      "pl/sql",
+      "docker",
+      "kafka",
+      "fastapi",
+      "streamlit",
+      "chatbot",
+      "llm",
+      "web scraping",
+      "automação",
+      "rpa",
+      "e-commerce",
+      "vtex",
+      "magento",
+      "hadoop",
+      "big data",
+      "ai",
+      "full stack",
+      "fullstack",
+      "dashboard",
+      "mapas",
+      "leaflet"
+    ],
+    "dominio": [
+      "energia",
+      "smart grid",
+      "redes elétricas",
+      "fluxo de potência",
+      "geração distribuída",
+      "energia solar",
+      "biogás",
+      "eficiência energética",
+      "agronegócio",
+      "agricultura de precisão",
+      "educação"
+    ]
+  },
+  "palavrasNegativas": [
+    "wordpress elementor",
+    "designer gráfico",
+    "social media",
+    "redação",
+    "tradução",
+    "estágio",
+    "presencial",
+    "vendedor",
+    "telemarketing"
+  ],
+  "preferencias": {
+    "contrato": [
+      "PJ",
+      "freela",
+      "contractor"
+    ],
+    "remoto": true,
+    "valorMinimoHoraBRL": 100
+  },
+  "projetos": [
+    {
+      "nome": "MapSmartGrid / PowerMapSmartGrid",
+      "descricao": "Plataforma online tipo 'Google Maps das redes elétricas': estudo de fluxo de potência, mapeamento de geração distribuída (solar, biogás, baterias), pontos críticos de risco e perdas, fluxo de potência ótimo.",
+      "palavrasChave": [
+        "smart grid",
+        "redes inteligentes",
+        "fluxo de potência",
+        "geração distribuída",
+        "energia",
+        "distribuição de energia",
+        "eficiência energética",
+        "transição energética",
+        "p&d aneel",
+        "pdi aneel",
+        "armazenamento",
+        "baterias",
+        "solar",
+        "biogás",
+        "eólica"
+      ]
+    },
+    {
+      "nome": "GB Tracker",
+      "descricao": "SaaS multitenant de acompanhamento de atletas de Jiu-Jitsu (Gracie Barra): progressão de faixas, frequência e avaliações.",
+      "palavrasChave": [
+        "esporte",
+        "saas",
+        "startup",
+        "inovação",
+        "tecnologia social",
+        "incentivo ao esporte",
+        "saúde",
+        "software"
+      ]
+    },
+    {
+      "nome": "Huppers (geral)",
+      "descricao": "Empresa de soluções inteligentes: integrações, IA aplicada, sistemas especialistas.",
+      "palavrasChave": [
+        "inteligência artificial",
+        "tecnologias digitais",
+        "startup",
+        "subvenção",
+        "inovação",
+        "pme",
+        "centelha",
+        "tecnova",
+        "indústria 4.0",
+        "agro"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "_comentario": "Ajuste aqui as fontes sem mexer no código. 'overrides' liga/desliga fontes e troca termos de busca; 'generic' adiciona páginas de editais por seletor CSS.",
+  "overrides": {
+    "freelancer": { "queries": ["angular", "spring boot", "python machine learning", "web scraping", "nestjs", "gis"] },
+    "gupy": { "queries": ["desenvolvedor", "java", "python", "angular", "dados", "inteligência artificial", "integração"] },
+    "geekhunter": { "queries": ["", "java", "python", "angular", "node"] }
+  },
+  "generic": [
+    {
+      "id": "embrapii", "name": "EMBRAPII", "kind": "edital",
+      "url": "https://embrapii.org.br/chamadas-publicas/", "selector": "a", "include": "chamada|edital",
+      "enabled": false, "note": "Seletor ainda não calibrado. Ajuste 'selector'/'include' e mude enabled para true."
+    },
+    {
+      "id": "sebrae", "name": "SEBRAE (editais)", "kind": "edital",
+      "url": "https://sebrae.com.br/sites/PortalSebrae/canais_adicionais/conheca_editais", "selector": "a", "include": "edital",
+      "enabled": false, "note": "Seletor ainda não calibrado."
+    },
+    {
+      "id": "bndes", "name": "BNDES (chamadas)", "kind": "edital",
+      "url": "https://www.bndes.gov.br/wps/portal/site/home/onde-atuamos/inovacao", "selector": "a", "include": "chamada|edital|fundo",
+      "enabled": false, "note": "Seletor ainda não calibrado."
+    },
+    {
+      "id": "fpti", "name": "FPTI / Itaipu Parquetec", "kind": "edital",
+      "url": "https://www.itaipuparquetec.org.br/editais/", "selector": "a", "include": "edital|chamada",
+      "enabled": false, "note": "Seletor ainda não calibrado."
+    }
+  ]
+}

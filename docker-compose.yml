@@ -1,0 +1,28 @@
+services:
+  api:
+    build: ./backend
+    container_name: searchfreela-api
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DB_PATH: /data/searchfreela.db
+      CONFIG_DIR: /app/config
+    volumes:
+      - ./config:/app/config:ro      # perfil e fontes: edite no host, sem rebuild
+      - searchfreela-data:/data      # banco SQLite persistente
+    ports:
+      - "${API_PORT:-3080}:3000"
+
+  web:
+    build: ./frontend
+    container_name: searchfreela-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-4280}:80"
+
+volumes:
+  searchfreela-data:
