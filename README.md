@@ -26,6 +26,9 @@ docker compose up -d --build
 - Portas ocupadas? Defina `WEB_PORT`/`API_PORT` num arquivo `.env` na raiz (ex.: `WEB_PORT=4300`).
 - Logs: `docker compose logs -f api` · Parar: `docker compose down` · Atualizar: `git pull && docker compose up -d --build`
 
+Usa o Claude Code? A skill `.claude/skills/subir-local` faz esses passos e informa a situação de cada fonte:
+peça "suba o searchFreela localmente".
+
 ## Como rodar sem Docker
 
 Requer **Node.js 22.13 ou mais novo** (por causa do `node:sqlite`).
