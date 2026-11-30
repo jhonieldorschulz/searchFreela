@@ -88,6 +88,14 @@ export interface ItemFilters {
 }
 
 export const KIND_LABEL: Record<ItemKind, string> = { freela: 'Freelas', vaga: 'Vagas PJ/remotas', edital: 'Editais' };
+export const KIND_TITLE: Record<ItemKind, string> = { vaga: 'Vagas remotas', freela: 'Jobs freelance', edital: 'Editais' };
+export const KIND_HINT: Record<ItemKind, string> = {
+  vaga: 'Vagas remotas, com destaque para contrato PJ, em portais brasileiros e internacionais.',
+  freela: 'Projetos avulsos em plataformas de freelance.',
+  edital: 'Chamadas públicas e editais de fomento compatíveis com os projetos da Huppers.',
+};
+export const KIND_ROUTE: Record<ItemKind, string> = { vaga: '/vagas', freela: '/freelas', edital: '/editais' };
+
 export const STATUS_LABEL: Record<ItemStatus, string> = {
   novo: 'Novo',
   interessa: 'Interessa',
