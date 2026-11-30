@@ -1,10 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { debounceTime } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { Item, ItemFilters, ItemKind, ItemStatus, KIND_LABEL, SourceInfo, Stats } from '../../domain/types';
-import { relative } from '../../shared/format';
+import { Item, ItemFilters, ItemKind, ItemStatus, KIND_HINT, KIND_TITLE, SourceInfo, Stats } from '../../domain/types';
 import { ItemCard } from './item-card';
 
 const PAGE = 30;
@@ -16,36 +15,20 @@ const PAGE = 30;
   template: `
     <section class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight">Oportunidades</h1>
-        <p class="mt-1 text-sm text-sf-muted">
-          @if (stats()?.lastRun; as r) {
-            Última coleta {{ rel(r.finishedAt) }}: {{ r.newTotal }} novas
-            @if (failed() > 0) { · <span class="text-amber-300">{{ failed() }} fonte(s) com erro</span> }
-          } @else { Nenhuma coleta registrada ainda. }
-        </p>
+        <h1 class="text-2xl font-bold tracking-tight" [class]="kindColor[kind()]">{{ kindTitle[kind()] }}</h1>
+        <p class="mt-1 text-sm text-sf-muted">{{ kindHint[kind()] }}</p>
       </div>
       <button type="button" class="btn btn-primary" [disabled]="collecting() || stats()?.running" (click)="collectNow()">
         {{ collecting() || stats()?.running ? 'Coletando…' : 'Coletar agora' }}
       </button>
     </section>
 
-    <!-- KPIs / abas por tipo -->
     <section class="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-      <button type="button" (click)="setKind('')" class="card p-4 text-left transition hover:border-sf-muted"
-              [class.!border-sf-accent]="kind() === ''">
-        <div class="text-xs text-sf-muted">Tudo</div>
-        <div class="mt-1 text-2xl font-bold tabular-nums">{{ totals().total }}</div>
-        <div class="mt-1 text-xs text-sf-muted">{{ totals().novos24h }} novos em 24h · {{ totals().compativeis }} compatíveis</div>
-      </button>
-      @for (k of kinds; track k) {
-        <button type="button" (click)="setKind(k)" class="card p-4 text-left transition hover:border-sf-muted"
-                [class.!border-sf-accent]="kind() === k">
-          <div class="text-xs" [class]="kindColor[k]">{{ kindLabel[k] }}</div>
-          <div class="mt-1 text-2xl font-bold tabular-nums">{{ byKind()[k]?.total ?? 0 }}</div>
-          <div class="mt-1 text-xs text-sf-muted">
-            {{ byKind()[k]?.novos24h ?? 0 }} novos em 24h · {{ byKind()[k]?.compativeis ?? 0 }} compatíveis
-          </div>
-        </button>
+      @for (k of kpis(); track k.label) {
+        <div class="card p-4">
+          <div class="text-xs text-sf-muted">{{ k.label }}</div>
+          <div class="mt-1 text-2xl font-bold tabular-nums">{{ k.value }}</div>
+        </div>
       }
     </section>
 
@@ -105,8 +88,8 @@ export class Dashboard implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
 
-  protected readonly kinds: ItemKind[] = ['freela', 'vaga', 'edital'];
-  protected readonly kindLabel = KIND_LABEL;
+  protected readonly kindTitle = KIND_TITLE;
+  protected readonly kindHint = KIND_HINT;
   protected readonly kindColor: Record<ItemKind, string> = { freela: 'text-sf-freela', vaga: 'text-sf-vaga', edital: 'text-sf-edital' };
 
   protected readonly filters = this.fb.nonNullable.group({
@@ -117,7 +100,7 @@ export class Dashboard implements OnInit {
     sort: 'score' as 'score' | 'recent' | 'deadline',
   });
 
-  protected readonly kind = signal<ItemKind | ''>('');
+  readonly kind = input<ItemKind>('vaga');
   protected readonly items = signal<Item[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(1);
@@ -128,29 +111,22 @@ export class Dashboard implements OnInit {
   protected readonly stats = signal<Stats | null>(null);
   protected readonly sources = signal<SourceInfo[]>([]);
 
-  protected readonly byKind = computed(() => Object.fromEntries((this.stats()?.byKind ?? []).map((k) => [k.kind, k])) as Record<string, Stats['byKind'][number]>);
-  protected readonly totals = computed(() =>
-    (this.stats()?.byKind ?? []).reduce(
-      (a, k) => ({ total: a.total + k.total, novos24h: a.novos24h + k.novos24h, compativeis: a.compativeis + k.compativeis }),
-      { total: 0, novos24h: 0, compativeis: 0 },
-    ),
-  );
-  protected readonly visibleSources = computed(() => this.sources().filter((s) => !this.kind() || s.kind === this.kind()));
-  protected readonly failed = computed(() => this.stats()?.lastRun?.sources.filter((s) => !s.ok).length ?? 0);
+  protected readonly kpis = computed(() => {
+    const k = this.stats()?.byKind.find((x) => x.kind === this.kind());
+    return [
+      { label: 'Total', value: k?.total ?? 0 },
+      { label: 'Novos em 24h', value: k?.novos24h ?? 0 },
+      { label: 'Compatíveis (nota ≥ 50)', value: k?.compativeis ?? 0 },
+      { label: 'Interessa / candidatado', value: (k?.interessa ?? 0) + (k?.candidatado ?? 0) },
+    ];
+  });
+  protected readonly visibleSources = computed(() => this.sources().filter((s) => s.kind === this.kind()));
 
-  protected rel = relative;
 
   ngOnInit() {
     this.filters.valueChanges.pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.reload());
     this.api.sources().subscribe((s) => this.sources.set(s));
     this.refreshStats();
-    this.reload();
-  }
-
-  setKind(k: ItemKind | '') {
-    this.kind.set(k);
-    const src = this.filters.controls.source.value;
-    if (src && k && this.sources().find((s) => s.id === src)?.kind !== k) this.filters.controls.source.setValue('', { emitEvent: false });
     this.reload();
   }
 
