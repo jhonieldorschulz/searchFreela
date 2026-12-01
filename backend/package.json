@@ -11,12 +11,15 @@
     "start": "node --disable-warning=ExperimentalWarning dist/main.js",
     "dev": "tsc -p tsconfig.build.json && node --disable-warning=ExperimentalWarning --watch dist/main.js",
     "collect": "tsc -p tsconfig.build.json && node --disable-warning=ExperimentalWarning dist/cli/collect.js",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "mcp": "tsc -p tsconfig.build.json && node --disable-warning=ExperimentalWarning dist/mcp/server.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.5",
+    "@langchain/openai": "^1.8.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",

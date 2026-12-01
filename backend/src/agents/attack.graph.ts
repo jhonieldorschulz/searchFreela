@@ -4,7 +4,7 @@ import type { Critique, Strategy } from './schemas';
 /**
  * Grafo de ataque a um job (LangGraph):
  *
- *   START → batedor → estrategista ─┬─(ignorar e não forçado)→ END
+ *   START → batedor (+ grafo de conhecimento) → estrategista ─┬─(ignorar e não forçado)→ END
  *                                   └→ redator → crítico ─┬─(alguma variante abaixo da régua e rodadas < máx)→ crítico
  *                                                         └→ salvar → END
  *
@@ -27,6 +27,8 @@ export const AttackState = Annotation.Root({
   itemId: Annotation<string>(),
   force: Annotation<boolean>(),
   injectionFlags: Annotation<string[]>({ reducer: (_a, b) => b, default: () => [] }),
+  /** Contexto vindo do grafo de conhecimento (provas por skill, jobs parecidos e seus desfechos). */
+  graphHints: Annotation<string>({ reducer: (_a, b) => b, default: () => '' }),
   strategy: Annotation<Strategy | null>({ reducer: (_a, b) => b, default: () => null }),
   drafts: Annotation<Draft[]>({ reducer: (_a, b) => b, default: () => [] }),
   critiqueRounds: Annotation<number>({ reducer: (_a, b) => b, default: () => 0 }),
@@ -38,8 +40,8 @@ export type AttackStage = 'batedor' | 'estrategista' | 'redator' | 'critico';
 
 export interface AttackDeps {
   onStage(itemId: string, stage: AttackStage): void;
-  scout(itemId: string): Promise<{ injectionFlags: string[] }>;
-  strategize(itemId: string, injectionFlags: string[]): Promise<Strategy>;
+  scout(itemId: string): Promise<{ injectionFlags: string[]; graphHints?: string }>;
+  strategize(itemId: string, injectionFlags: string[], graphHints?: string): Promise<Strategy>;
   write(itemId: string, strategy: Strategy): Promise<Draft[]>;
   critique(itemId: string, drafts: Draft[]): Promise<Draft[]>;
   save(itemId: string, drafts: Draft[]): Promise<void>;
@@ -58,7 +60,7 @@ export function buildAttackGraph(deps: AttackDeps) {
     })
     .addNode('estrategista', async (s: AttackStateT) => {
       deps.onStage(s.itemId, 'estrategista');
-      return { strategy: await deps.strategize(s.itemId, s.injectionFlags) };
+      return { strategy: await deps.strategize(s.itemId, s.injectionFlags, s.graphHints) };
     })
     .addNode('redator', async (s: AttackStateT) => {
       deps.onStage(s.itemId, 'redator');

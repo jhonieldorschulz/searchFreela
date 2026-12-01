@@ -255,3 +255,69 @@ export interface Gap {
   count: number;
   status: 'provado' | 'sem-prova' | 'fora';
 }
+
+// ---------- grafo de conhecimento ----------
+export type Terreno = 'favoravel' | 'fortificar' | 'reconhecer' | 'evitar';
+
+export interface TerrainRow {
+  skill: string;
+  demanda: number;
+  classeA: number;
+  mediaPropostas: number | null;
+  provas: number;
+  declarada: 'forte' | 'media' | null;
+  enviadas: number;
+  respostas: number;
+  ganhos: number;
+  oportunidade: number;
+  terreno: Terreno;
+}
+
+export interface Niche {
+  nome: string;
+  skills: string[];
+  demanda: number;
+  mediaPropostas: number | null;
+  aderencia: number;
+}
+
+export interface GraphNode {
+  id: string;
+  type: 'me' | 'job' | 'skill' | 'evidence' | 'platform' | 'client';
+  label: string;
+  data: { demanda?: number; terreno?: Terreno; [k: string]: unknown };
+}
+
+export interface GraphEdge {
+  src: string;
+  dst: string;
+  rel: 'REQUIRES' | 'POSTED_ON' | 'POSTED_BY' | 'PROVES' | 'HAS_SKILL' | 'CO_OCCURS';
+  weight: number;
+}
+
+export interface GraphStats {
+  nodes: number;
+  edges: number;
+  jobs: number;
+  skills: number;
+  builtAt: string | null;
+}
+
+export interface JobGraph {
+  skills: string[];
+  evidence: { id: number; title: string; score: number; via: string[] }[];
+  similar: { id: string; title: string; source: string; status: ItemStatus; score: number | null; shared: string[] }[];
+}
+
+// ---------- copiloto ----------
+export interface CopilotStep {
+  tool: string;
+  args: Record<string, unknown>;
+  result?: string;
+}
+
+export interface CopilotReply {
+  threadId: string;
+  reply: string;
+  steps: CopilotStep[];
+}

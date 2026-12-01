@@ -9,6 +9,7 @@ import { keywordScore } from '../scoring/keyword-scorer';
 import { ProfileService } from '../scoring/profile.service';
 import { buildDossier, describeItem, platformFormat } from './context';
 import { LlmService } from '../llm/llm.service';
+import { KnowledgeGraphService } from '../graph/knowledge-graph.service';
 import { UNTRUSTED_RULE, guardProposal, scanUntrusted } from '../security/guards';
 import { AttackDeps, Draft, buildAttackGraph, needsRevision } from './attack.graph';
 import { CritiqueBatch, Drafts, EvidenceDraft, Followup, ProfileAudit, Retro, Strategy } from './schemas';
@@ -59,6 +60,7 @@ export class AgentsService {
     private readonly repo: WorkRepo,
     private readonly llm: LlmService,
     private readonly profiles: ProfileService,
+    private readonly graph: KnowledgeGraphService,
   ) {}
 
   get enabled() {
@@ -90,24 +92,47 @@ export class AgentsService {
     return this.repo.getIntel(itemId)!;
   }
 
-  /** Batedor + varredura de prompt injection no texto do job (conteúdo de terceiros). */
-  async scout(itemId: string): Promise<{ injectionFlags: string[] }> {
+  /**
+   * Batedor + varredura de prompt injection (conteúdo de terceiros) + consulta ao grafo de conhecimento
+   * (GraphRAG: provas do Arsenal ligadas às skills do job e jobs parecidos com seus desfechos).
+   */
+  async scout(itemId: string): Promise<{ injectionFlags: string[]; graphHints: string }> {
     const intel = await this.enrich(itemId);
     const it = this.mustGet(itemId);
     const flags = scanUntrusted(`${it.title}\n${it.description ?? ''}\n${intel.pageText ?? ''}`).flags;
     if (flags.length) this.log.warn(`Possível prompt injection em ${itemId}: ${flags.join('; ')}`);
-    return { injectionFlags: flags };
+    return { injectionFlags: flags, graphHints: this.graphHints(it, intel.pageText) };
+  }
+
+  /** Resumo do grafo para o estrategista: dados calculados por código, não pelo modelo. */
+  graphHints(it: Item, pageText?: string | null): string {
+    try {
+      const g = this.graph.jobContext(it, pageText);
+      if (!g.skills.length) return '';
+      return [
+        '<grafo_de_conhecimento descricao="Calculado por código a partir das skills do job, do Arsenal e do histórico. Use como pista e confirme no arsenal.">',
+        JSON.stringify({
+          skills_do_job: g.skills,
+          provas_sugeridas: g.evidence.map((e) => ({ id: e.id, titulo: e.title, por: e.via })),
+          jobs_parecidos: g.similar.map((s) => ({ titulo: s.title, plataforma: s.source, status: s.status, nota: s.score, em_comum: s.shared })),
+        }, null, 1),
+        '</grafo_de_conhecimento>',
+      ].join('\n');
+    } catch (e) {
+      this.log.warn(`Grafo indisponível para ${it.id}: ${(e as Error).message}`);
+      return '';
+    }
   }
 
   // ---------- Estrategista ----------
-  async analyze(itemId: string, injectionFlags: string[] = []): Promise<Strategy> {
+  async analyze(itemId: string, injectionFlags: string[] = [], graphHints = ''): Promise<Strategy> {
     const it = this.mustGet(itemId);
     const intel = this.repo.getIntel(itemId);
     const out = await this.llm.structured({
       task: 'writer',
       context: this.dossier(),
       system: ESTRATEGISTA,
-      user: `${describeItem(it, intel?.pageText)}\n\nHoje é ${new Date().toISOString().slice(0, 10)}. Analise este job e decida se vale atacar.`,
+      user: `${describeItem(it, intel?.pageText)}\n${graphHints}\n\nHoje é ${new Date().toISOString().slice(0, 10)}. Analise este job e decida se vale atacar.`,
       schema: Strategy,
       effort: 'medium',
     });
@@ -198,11 +223,11 @@ export class AgentsService {
   }
 
   // ---------- Orquestração (LangGraph) ----------
-  private graph() {
+  private attackGraph() {
     const deps: AttackDeps = {
       onStage: (id, stage) => this.attacks.set(id, { ...(this.attacks.get(id) ?? { startedAt: new Date().toISOString() }), stage }),
       scout: (id) => this.scout(id),
-      strategize: (id, flags) => this.analyze(id, flags),
+      strategize: (id, flags, hints) => this.analyze(id, flags, hints),
       write: (id, s) => this.write(id, s),
       critique: (id, d) => this.critique(id, d),
       save: async (id, drafts) => {
@@ -242,7 +267,7 @@ export class AgentsService {
     };
     try {
       this.attacks.set(itemId, { stage: 'batedor', startedAt: new Date().toISOString() });
-      const out = await this.graph().invoke({ itemId, force });
+      const out = await this.attackGraph().invoke({ itemId, force });
       return finish({ stage: out.outcome === 'ignorado' ? 'ignorado' : 'pronto' });
     } catch (e) {
       this.log.warn(`Ataque em ${itemId} falhou: ${(e as Error).message}`);

@@ -21,7 +21,9 @@ Clique em qualquer job para abrir o **dossiê**: análise do estrategista, duas 
 
 ## Agentes
 
-Orquestrados com **LangGraph**, movidos a **OpenRouter** (modelos gratuitos), Ollama local ou Anthropic.
+Orquestrados com **LangGraph** e **LangChain**, movidos a **OpenRouter** (modelos gratuitos), Ollama local ou Anthropic.
+Um **grafo de conhecimento** (skills × jobs × provas) alimenta o estrategista (GraphRAG), a aba **Terreno** e o
+**copiloto** (agente ReAct). As mesmas ferramentas ficam disponíveis por **MCP** para o Claude Code/Desktop.
 Arquitetura, cota gratuita e como criar seus próprios agentes: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 Para ligar sem custo: crie uma chave em https://openrouter.ai/keys e coloque em `OPENROUTER_API_KEY` no `backend/.env`.
@@ -133,6 +135,12 @@ Sem Telegram configurado, os alertas aparecem só no log do backend.
 | GET/POST/PATCH/DELETE | `/api/evidence` · POST `/api/evidence/draft` · GET `/api/evidence/gaps` | Arsenal, entrevistador, lacunas |
 | GET | `/api/portfolio.html?lang=en` | Portfólio público gerado do Arsenal |
 | GET | `/api/llm/status` | Motor de IA ativo, modelos e cota do dia |
+| POST | `/api/copilot` | Pergunta ao copiloto (`{message, threadId?}`); devolve resposta e ferramentas usadas |
+| GET | `/api/graph/terrain` | Skills por oportunidade (demanda × concorrência × prova) |
+| GET | `/api/graph/niches` | Nichos detectados (comunidades de skills) |
+| GET | `/api/graph/overview` | Recorte do grafo para desenhar |
+| GET | `/api/graph/items/:id` | Skills, provas ligadas e jobs parecidos de um job |
+| POST | `/api/graph/rebuild` | Reconstrói o grafo agora |
 
 ## Testes
 

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errMsg } from '../core/api.service';
 import { AppState } from '../core/app-state';
 import { CLASS_HINT, CLASS_STYLE, STAGE_LABEL, STATUS_LABEL, effectiveScore } from '../domain/kinds';
-import { Dossier, EventType, ItemStatus, Proposal } from '../domain/types';
+import { Dossier, EventType, ItemStatus, JobGraph, Proposal } from '../domain/types';
 import { relative, shortDate } from './format';
 
 const FLOW: ItemStatus[] = ['novo', 'interessa', 'candidatado', 'conversa', 'ganho', 'perdido', 'descartado'];
@@ -206,6 +206,38 @@ const EVENT_LABEL: Record<EventType, string> = {
               </section>
             }
 
+            <!-- Grafo de conhecimento -->
+            @if (graph(); as g) {
+              @if (g.skills.length) {
+                <section>
+                  <h3 class="section-title">No grafo</h3>
+                  <div class="mt-2 flex flex-wrap gap-1">@for (s of g.skills; track s) { <span class="chip">{{ s }}</span> }</div>
+                  @if (g.evidence.length) {
+                    <div class="mt-3 text-xs text-sf-muted">Provas do Arsenal ligadas a este job</div>
+                    <ul class="mt-1 space-y-1 text-sm">
+                      @for (e of g.evidence; track e.id) {
+                        <li><span class="text-violet-300">◆</span> {{ e.title }} <span class="text-xs text-sf-muted">por {{ e.via.join(', ') }}</span></li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="mt-2 text-xs text-amber-300">Nenhuma prova do Arsenal cobre estas skills: a proposta vai depender do plano, não de casos.</p>
+                  }
+                  @if (g.similar.length) {
+                    <div class="mt-3 text-xs text-sf-muted">Batalhas parecidas</div>
+                    <ul class="mt-1 space-y-1 text-sm">
+                      @for (s of g.similar; track s.id) {
+                        <li class="flex items-center gap-2">
+                          <button type="button" class="min-w-0 truncate text-left hover:text-sf-accent" (click)="state.open(s.id)">{{ s.title }}</button>
+                          <span class="ml-auto shrink-0 text-xs" [class]="s.status === 'ganho' ? 'text-emerald-300' : s.status === 'perdido' ? 'text-red-300' : 'text-sf-muted'">
+                            {{ statusLabel[s.status] }} · {{ s.source }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </section>
+              }
+            }
+
             <!-- Descrição e notas -->
             <section>
               <h3 class="section-title">Descrição</h3>
@@ -233,6 +265,7 @@ export class ItemDrawer {
 
   protected readonly d = signal<Dossier | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly graph = signal<JobGraph | null>(null);
   protected readonly current = signal<Proposal | null>(null);
   protected readonly draftText = signal('');
   protected readonly draftPrice = signal('');
@@ -268,7 +301,11 @@ export class ItemDrawer {
       this.d.set(null);
       this.error.set(null);
       this.followupText.set('');
-      if (id) this.load(id);
+      this.graph.set(null);
+      if (id) {
+        this.load(id);
+        this.api.jobGraph(id).subscribe({ next: (g) => this.state.openItemId() === id && this.graph.set(g), error: () => undefined });
+      }
     });
     inject(DestroyRef).onDestroy(() => this.stopTimer());
   }

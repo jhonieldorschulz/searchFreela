@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@a
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AppState } from './core/app-state';
 import { ItemDrawer } from './shared/item-drawer';
+import { Copilot } from './shared/copilot';
 import { relative } from './shared/format';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ItemDrawer],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ItemDrawer, Copilot],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="sticky top-0 z-20 border-b border-sf-border bg-sf-bg/90 backdrop-blur">
@@ -56,6 +57,7 @@ import { relative } from './shared/format';
       <router-outlet />
     </main>
     <sf-item-drawer />
+    <sf-copilot />
   `,
 })
 export class App implements OnInit {
@@ -64,6 +66,7 @@ export class App implements OnInit {
     { path: '/', label: 'Hoje' },
     { path: '/pipeline', label: 'Pipeline' },
     { path: '/explorar', label: 'Explorar' },
+    { path: '/terreno', label: 'Terreno' },
     { path: '/arsenal', label: 'Arsenal' },
   ];
   protected readonly lastRun = computed(() => relative(this.state.stats()?.lastRun?.finishedAt));

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import { LlmProvider, LlmTask, LlmUnavailableError, StructuredRequest, StructuredResult } from './provider';
 import { parseStructured, schemaInstruction, toJsonSchema } from './structured';
@@ -35,6 +36,31 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   models(task: LlmTask): string[] {
     return this.cfg.models[task].length ? this.cfg.models[task] : this.cfg.models.writer;
+  }
+
+  /**
+   * O mesmo endpoint, visto pelo LangChain: ChatOpenAI apontado para OpenRouter/Ollama.
+   * No OpenRouter, a lista de modelos vai em "models" (fallback) e "openrouter/free" escolhe um gratuito com tool calling.
+   */
+  chatModel(task: LlmTask) {
+    const models = this.models(task);
+    const extra: Record<string, unknown> = {};
+    if (this.cfg.openRouter) {
+      if (models.length > 1) extra.models = models;
+      extra.provider = { data_collection: this.cfg.openRouter.dataCollection, require_parameters: true };
+    }
+    return new ChatOpenAI({
+      model: models[0],
+      apiKey: this.cfg.apiKey || 'sem-chave',
+      temperature: 0.2,
+      maxRetries: 1,
+      timeout: this.cfg.timeoutMs ?? 120000,
+      modelKwargs: extra,
+      configuration: {
+        baseURL: this.cfg.baseUrl,
+        defaultHeaders: this.cfg.openRouter ? { 'HTTP-Referer': 'https://github.com/searchfreela', 'X-Title': 'searchFreela' } : undefined,
+      },
+    });
   }
 
   async structured<S extends z.ZodTypeAny>(req: StructuredRequest<S>): Promise<StructuredResult<z.infer<S>>> {

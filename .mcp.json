@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "searchfreela": {
+      "command": "node",
+      "args": ["--disable-warning=ExperimentalWarning", "backend/dist/mcp/server.js"]
+    }
+  }
+}

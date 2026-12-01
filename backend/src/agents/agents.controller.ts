@@ -5,6 +5,7 @@ import { DatabaseService } from '../db/database.service';
 import { EVENT_TYPES, EventType, EvidenceInput, ProposalStatus, WorkRepo } from '../db/work.repo';
 import { FullProfile, ProfileService } from '../scoring/profile.service';
 import { AgentsService } from './agents.service';
+import { CopilotService } from './copilot.service';
 import { LlmService, LlmUnavailableError } from '../llm/llm.service';
 
 /** Erros dos agentes viram 400 com mensagem legível na interface. */
@@ -26,12 +27,20 @@ export class AgentsController {
     private readonly profiles: ProfileService,
     private readonly collect: CollectService,
     private readonly llm: LlmService,
+    private readonly copilot: CopilotService,
   ) {}
 
   /** Qual motor de IA está ligado, modelos e cota do dia. */
   @Get('llm/status')
   llmStatus() {
     return ok(this.llm.status());
+  }
+
+  /** Copiloto (agente ReAct em LangGraph com as ferramentas do searchFreela). */
+  @Post('copilot')
+  ask(@Body() body: { message: string; threadId?: string }) {
+    if (!body?.message?.trim()) throw new BadRequestException('Escreva uma pergunta');
+    return guard(async () => ok(await this.copilot.ask(body.message.trim().slice(0, 2000), body.threadId)));
   }
 
   private mustItem(id: string) {

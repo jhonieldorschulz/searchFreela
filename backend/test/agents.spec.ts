@@ -1,4 +1,5 @@
 process.env.DB_PATH = ':memory:';
+import { KnowledgeGraphService } from '../src/graph/knowledge-graph.service';
 import { AgentsService } from '../src/agents/agents.service';
 import { platformFormat } from '../src/agents/context';
 import { extractBids, extractPageText } from '../src/collectors/detail';
@@ -122,7 +123,7 @@ describe('pipeline de ataque (LLM simulado)', () => {
       })) };
     }),
   };
-  const agents = new AgentsService(db, repo, llm, profiles);
+  const agents = new AgentsService(db, repo, llm, profiles, new KnowledgeGraphService(db, repo, profiles));
 
   it('batedor → estrategista → redator → crítico gera 2 propostas e move para "interessa"', async () => {
     jest.spyOn(detail, 'fetchJobPage').mockResolvedValue({ text: 'Propostas: 4', bids: 4 });

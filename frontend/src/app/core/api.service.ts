@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ApiResponse, AttackState, Dossier, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
+  ApiResponse, AttackState, CopilotReply, Dossier, GraphEdge, GraphNode, GraphStats, JobGraph, Niche, TerrainRow, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
   ItemFilters, ItemStatus, Profile, ProfileAudit, Proposal, Retro, SourceInfo, Stats,
 } from '../domain/types';
 
@@ -125,6 +125,32 @@ export class ApiService {
 
   gaps() {
     return this.get<Gap[]>('evidence/gaps');
+  }
+
+  // ---------- grafo de conhecimento ----------
+  graphStats() {
+    return this.get<GraphStats>('graph/stats');
+  }
+
+  terrain(days = 60) {
+    return this.get<TerrainRow[]>('graph/terrain', new HttpParams({ fromObject: { days } }));
+  }
+
+  niches() {
+    return this.get<Niche[]>('graph/niches');
+  }
+
+  graphOverview(limit = 28) {
+    return this.get<{ nodes: GraphNode[]; edges: GraphEdge[] }>('graph/overview', new HttpParams({ fromObject: { limit } }));
+  }
+
+  jobGraph(id: string) {
+    return this.get<JobGraph>(`graph/items/${id}`);
+  }
+
+  // ---------- copiloto ----------
+  copilot(message: string, threadId?: string) {
+    return this.post<CopilotReply>('copilot', { message, threadId });
   }
 }
 

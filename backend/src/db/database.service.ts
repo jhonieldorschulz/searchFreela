@@ -127,6 +127,22 @@ const MIGRATIONS: string[] = [
       updated_at TEXT NOT NULL
     );
     CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  // 3: grafo de conhecimento (property graph em SQL: nós tipados + arestas com relação e peso)
+  `CREATE TABLE kg_nodes (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      label TEXT NOT NULL,
+      data TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX ix_kg_nodes_type ON kg_nodes(type);
+    CREATE TABLE kg_edges (
+      src TEXT NOT NULL,
+      dst TEXT NOT NULL,
+      rel TEXT NOT NULL,
+      weight REAL NOT NULL DEFAULT 1,
+      PRIMARY KEY (src, dst, rel)
+    );
+    CREATE INDEX ix_kg_edges_dst ON kg_edges(dst, rel);`,
 ];
 
 @Injectable()

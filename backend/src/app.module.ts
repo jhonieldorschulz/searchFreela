@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AgentsController } from './agents/agents.controller';
 import { AgentsService } from './agents/agents.service';
+import { CopilotService } from './agents/copilot.service';
+import { GraphController } from './graph/graph.controller';
+import { KnowledgeGraphService } from './graph/knowledge-graph.service';
 import { LlmService } from './llm/llm.service';
 import { PortfolioController } from './agents/portfolio.controller';
 import { AlertService } from './alerts/alert.service';
@@ -14,9 +17,9 @@ import { ProfileService } from './scoring/profile.service';
 
 @Module({
   imports: [ScheduleModule.forRoot()],
-  controllers: [ItemsController, AgentsController, PortfolioController],
+  controllers: [ItemsController, AgentsController, PortfolioController, GraphController],
   providers: [
-    DatabaseService, WorkRepo, ProfileService, LlmScorerService, AgentsService, AlertService, CollectService,
+    DatabaseService, WorkRepo, ProfileService, KnowledgeGraphService, LlmScorerService, AgentsService, CopilotService, AlertService, CollectService,
     // fábrica: o provedor (OpenRouter, Ollama, Anthropic…) é escolhido pelo .env
     { provide: LlmService, useFactory: (repo: WorkRepo) => new LlmService(repo), inject: [WorkRepo] },
   ],

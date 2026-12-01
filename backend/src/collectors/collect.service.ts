@@ -42,9 +42,11 @@ export class CollectService implements OnApplicationBootstrap {
 
   onApplicationBootstrap() {
     const expr = env('COLLECT_CRON', '0 */3 * * *');
-    const job = CronJob.from({ cronTime: expr, onTick: () => void this.run().catch(() => undefined), start: true });
-    this.scheduler.addCronJob('collect', job as any);
-    this.log.log(`Coleta agendada: "${expr}"`);
+    if (expr !== 'off') {
+      const job = CronJob.from({ cronTime: expr, onTick: () => void this.run().catch(() => undefined), start: true });
+      this.scheduler.addCronJob('collect', job as any);
+      this.log.log(`Coleta agendada: "${expr}"`);
+    }
     // "A velocidade é a essência da guerra": freelas são checados com muito mais frequência
     const fast = env('COLLECT_FREELA_CRON', '*/20 * * * *');
     if (fast !== 'off') {

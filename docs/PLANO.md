@@ -67,7 +67,16 @@ Próximos:
 - Defesa contra prompt injection em 3 camadas (entrada, isolamento, saída).
 - Documentado em `docs/ARQUITETURA.md`, com o passo a passo para criar novos agentes.
 
+## Passo 7 — Grafo de conhecimento, copiloto e MCP (01/12/2026)
+
+- Grafo de conhecimento em SQLite (`kg_nodes`/`kg_edges`): ontologia de skills, IDF, Jaccard, 2 saltos, comunidades.
+- GraphRAG no grafo de ataque: o batedor entrega ao estrategista provas ligadas e batalhas parecidas.
+- Aba **Terreno**: mapa do grafo, nichos e tabela de oportunidade por skill.
+- Copiloto: agente ReAct escrito em LangGraph, com memória por conversa e limite de passos.
+- 8 ferramentas LangChain compartilhadas entre o copiloto e o servidor MCP (stdio; `.mcp.json` na raiz).
+
 Próximos:
 - Criar a chave gratuita do OpenRouter e validar 3 ataques reais (qualidade em PT dos modelos gratuitos).
+- Ver como os modelos gratuitos se saem no tool calling do copiloto.
 - Comparar com Ollama `qwen3:8b` local na RTX 3050.
 

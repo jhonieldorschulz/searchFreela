@@ -1,3 +1,4 @@
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 
 /** triage = muitos itens, barato; writer = estratégia, redação e crítica (precisa de qualidade). */
@@ -29,6 +30,8 @@ export interface LlmProvider {
   readonly configured: boolean;
   models(task: LlmTask): string[];
   structured<S extends z.ZodTypeAny>(req: StructuredRequest<S>): Promise<StructuredResult<z.infer<S>>>;
+  /** Modelo de chat LangChain (com tool calling) para agentes ReAct como o copiloto. Opcional. */
+  chatModel?(task: LlmTask): BaseChatModel;
 }
 
 export class LlmUnavailableError extends Error {

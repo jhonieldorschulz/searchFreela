@@ -133,6 +133,20 @@ export class LlmService {
     };
   }
 
+  /** Modelo de chat LangChain do provedor ativo (OpenRouter/Ollama/compatível), ou null se não houver. */
+  chatModel(task: LlmTask = 'writer') {
+    if (!this.provider?.configured) throw new LlmUnavailableError();
+    if (!this.provider.chatModel) {
+      throw new LlmUnavailableError(`O copiloto precisa de um motor com tool calling via API OpenAI (OpenRouter ou Ollama); ${this.provider.name} não serve.`);
+    }
+    return this.provider.chatModel(task);
+  }
+
+  /** Registra requisições feitas fora de structured() (ex.: passos do copiloto). */
+  record(requests = 1) {
+    this.repo.setKv(this.key(), this.usedToday() + requests);
+  }
+
   async structured<S extends z.ZodTypeAny>(req: StructuredRequest<S>): Promise<z.infer<S>> {
     if (!this.provider?.configured) throw new LlmUnavailableError();
     this.assertBudgetFor(1);

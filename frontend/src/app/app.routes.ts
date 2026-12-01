@@ -7,6 +7,7 @@ export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/today/today').then((m) => m.Today), title: 'searchFreela · Hoje' },
   { path: 'pipeline', loadComponent: () => import('./features/pipeline/pipeline').then((m) => m.Pipeline), title: 'searchFreela · Pipeline' },
   { path: 'explorar', loadComponent: () => import('./features/explore/explore').then((m) => m.Explore), title: 'searchFreela · Explorar' },
+  { path: 'terreno', loadComponent: () => import('./features/terrain/terrain').then((m) => m.Terrain), title: 'searchFreela · Terreno' },
   { path: 'arsenal', loadComponent: () => import('./features/arsenal/arsenal').then((m) => m.Arsenal), title: 'searchFreela · Arsenal' },
   { path: 'fontes', loadComponent: () => import('./features/sources/sources').then((m) => m.Sources), title: 'searchFreela · Fontes' },
   // rotas antigas

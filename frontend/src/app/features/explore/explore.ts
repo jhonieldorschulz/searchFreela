@@ -83,9 +83,10 @@ export class Explore implements OnInit {
   protected readonly classA = CLASS_A;
   protected readonly classB = CLASS_B;
 
+  private readonly qp = inject(ActivatedRoute).snapshot.queryParamMap;
   protected readonly filters = inject(FormBuilder).nonNullable.group({
-    q: '',
-    kind: ((inject(ActivatedRoute).snapshot.queryParamMap.get('kind') as ItemKind) ?? 'freela') as ItemKind | '',
+    q: this.qp.get('q') ?? '',
+    kind: ((this.qp.get('kind') as ItemKind) ?? 'freela') as ItemKind | '',
     source: '',
     status: 'ativos',
     minScore: 0,

@@ -2,17 +2,37 @@
 
 O searchFreela usa os mesmos blocos dos projetos da pós de Engenharia de IA Aplicada da UNIPDS
 ([awesome-unipds-projects](https://github.com/unipds-engenharia-de-ia-aplicada/awesome-unipds-projects)):
-**LangGraph em TypeScript** para orquestrar, **OpenRouter** como motor (com fallback entre modelos gratuitos),
+**LangGraph em TypeScript** para orquestrar, **LangChain** para ferramentas e modelos de chat, **OpenRouter** como motor
+(com fallback entre modelos gratuitos), **grafo de conhecimento** (GraphRAG sem banco extra), **servidor MCP**,
 **saída estruturada validada** e **defesa em camadas contra prompt injection**. Tudo roda sem custo.
+
+## Onde ver cada conceito na prática
+
+| Conceito | Arquivo | O que observar |
+|---|---|---|
+| LangGraph: grafo de estados, rota condicional, laço | `backend/src/agents/attack.graph.ts` | `Annotation.Root`, `addConditionalEdges`, o crítico que volta para si mesmo |
+| LangGraph: agente ReAct escrito à mão, memória | `backend/src/agents/copilot.graph.ts` | nós `agente` ⇄ `ferramentas`, nó `limite`, `MemorySaver` + `thread_id` |
+| LangChain: ferramentas com schema Zod | `backend/src/agents/tools.ts` | `tool()`; a mesma definição serve ao copiloto e ao MCP |
+| LangChain: modelo de chat com tool calling | `backend/src/llm/openai-compatible.provider.ts` | `ChatOpenAI` apontado para OpenRouter/Ollama, `bindTools` |
+| MCP: tools, resources e prompts | `backend/src/mcp/server.ts` | `registerTool`, `registerResource`, `registerPrompt`, transporte stdio |
+| Grafo de conhecimento (property graph em SQL) | `backend/src/graph/knowledge-graph.service.ts` | tabelas `kg_nodes`/`kg_edges`, consulta de 2 saltos, IDF, Jaccard |
+| Algoritmo de grafo: detecção de comunidades | idem, `niches()` | propagação de rótulos ponderada |
+| GraphRAG | idem, `relevantEvidence()` + `agents.service.ts` (`graphHints`) | provas por skill direta ou vizinha, injetadas no estrategista |
+| Ontologia/vocabulário do grafo | `backend/src/graph/skills.ts` | apelidos → skill canônica |
+| Visualização de grafo (layout de forças) | `frontend/src/app/features/terrain/terrain.ts` | repulsão + molas + gravidade, sem biblioteca |
 
 ## Visão geral
 
 ```
-            coleta (cron 20 min / 3 h)                       você (painel)
-                     │                                             │
-                     ▼                                             ▼
+            coleta (cron 20 min / 3 h)                       você (painel)          Claude Code/Desktop, IDE
+                     │                                             │                        │ (MCP, stdio)
+                     ▼                                             ▼                        ▼
   coletores ─► SQLite ─► nota por palavras-chave ─► triagem IA* ─► grafo de ataque ─► propostas ─► você envia
-                                       (grátis)    (* só se sobrar cota)   (LangGraph)              (1 clique)
+                 │                     (grátis)    (* só se sobrar cota)   (LangGraph)              (1 clique)
+                 ▼                                                       ▲      ▲
+        grafo de conhecimento ── GraphRAG (provas, jobs parecidos) ──────┘      │
+        (kg_nodes / kg_edges)                                                   │
+                 └── terreno, nichos ──► copiloto ReAct (LangGraph) ──► ferramentas LangChain ◄── servidor MCP
                                                                                  │
                                                        LlmService (cota diária, reserva para ataques)
                                                                                  │
@@ -34,7 +54,7 @@ flowchart LR
 
 | Nó | Faz | Chamadas de IA |
 |---|---|---|
-| batedor | Abre a página do job, extrai texto e nº de propostas, varre prompt injection | 0 |
+| batedor | Abre a página do job, extrai texto e nº de propostas, varre prompt injection e consulta o grafo de conhecimento | 0 |
 | estrategista | Adequação, chance de vitória, decisão, preço, provas do Arsenal | 1 |
 | redator | 2 variantes no idioma/limite da plataforma | 1 |
 | crítico | Avalia **as duas variantes numa chamada só**, reescreve as fracas | 1 (2 se precisar de revisão) |
@@ -46,12 +66,86 @@ dá cerca de **11 ataques por dia**, mais que a meta diária de 5 propostas.
 O estado do grafo (`AttackState`) é declarado com `Annotation.Root`, e as dependências (LLM, banco, rede) entram por
 `AttackDeps`. Por isso o grafo é testado sem rede e sem chave (`backend/test/agents.spec.ts`).
 
+## Grafo de conhecimento (`backend/src/graph/`)
+
+Um *property graph* guardado no próprio SQLite (sem Neo4j): nós tipados em `kg_nodes` e arestas com relação e
+peso em `kg_edges`.
+
+```
+  (me) ─HAS_SKILL→ (skill) ←REQUIRES─ (job) ─POSTED_ON→ (platform)
+                      ↑  ╲                 ╲─POSTED_BY→ (client)
+             PROVES ──┘   CO_OCCURS (skill ↔ skill; peso = nº de jobs que pedem as duas)
+         (evidence)
+```
+
+**Construção.** `skills.ts` é a ontologia: "node.js", "nodejs" e "node" viram o nó `skill:node`. As tags das
+plataformas e as skills do seu perfil entram no vocabulário sozinhas. O grafo é reconstruído quando muda a
+impressão digital dos dados (jobs, provas, perfil), o que funciona também entre processos (API e MCP usam o mesmo
+banco). Um job novo entra de forma incremental (`upsertJob`).
+
+**Consultas e algoritmos.**
+
+| Pergunta | Técnica | Método |
+|---|---|---|
+| Quais provas do Arsenal servem para este job? | GraphRAG: casamento direto vale o IDF da skill; por skill vizinha, IDF × Jaccard × 0,5 | `relevantEvidence` |
+| Que jobs se parecem com este, e como terminaram? | caminho de 2 saltos `job → skill ← job` em SQL, ponderado por IDF | `similarJobs` |
+| Onde lutar? | demanda × concorrência média × prova/declaração → terreno favorável, fortificar, reconhecer, evitar | `terrain` |
+| Quais nichos existem? | comunidades no grafo de co-ocorrência (propagação de rótulos com peso Jaccard, para skills genéricas não virarem hubs) | `niches` |
+
+**IDF** (frequência inversa): uma skill rara como "vtex" pesa mais que "api", que aparece em quase todo job.
+**Jaccard** entre skills = jobs com as duas ÷ jobs com qualquer uma delas: mede a força da associação, não o volume.
+
+O estrategista recebe o bloco `<grafo_de_conhecimento>` calculado por código. A IA não inventa a ligação; ela a
+recebe pronta e confirma no Arsenal. A aba **Terreno** desenha o grafo e a tabela. O painel lateral de cada job
+mostra skills, provas ligadas e as batalhas parecidas.
+
+## Copiloto: agente ReAct em LangGraph (`backend/src/agents/copilot.graph.ts`)
+
+```mermaid
+flowchart LR
+  START --> agente
+  agente -- "pediu ferramenta (passos < máx)" --> ferramentas --> agente
+  agente -- "pediu ferramenta no limite" --> limite --> END
+  agente -- respondeu --> END
+```
+
+- O nó `agente` chama o modelo com `bindTools(ferramentas)`. O nó `ferramentas` executa cada `tool_call` e devolve
+  `ToolMessage`. Um erro na ferramenta volta como observação, para o modelo poder corrigir os argumentos.
+- **Memória:** `MemorySaver` como checkpointer. Cada conversa é um `thread_id`, e o próximo turno recebe o histórico.
+- **Limites:** no máximo 6 idas ao modelo por pergunta, e cada uma conta na cota diária. O nó `limite` fecha as
+  chamadas pendentes, que a API exige, antes de encerrar.
+- **Segurança:** `atacar_job` só quando você pede explicitamente, e nenhuma ferramenta envia proposta. A descrição
+  dos jobs volta isolada (`fenceUntrusted`).
+- Painel: botão **✦ Copiloto** no canto da tela; endpoint `POST /api/copilot {message, threadId?}`.
+
+Com modelos gratuitos, o tool calling é menos confiável que a saída estruturada. O OpenRouter recebe
+`require_parameters: true` para rotear só para modelos que aceitam ferramentas.
+
+## Ferramentas e servidor MCP (`backend/src/agents/tools.ts`, `backend/src/mcp/server.ts`)
+
+As 8 ferramentas são definidas uma vez com `tool()` do LangChain: `buscar_jobs`, `ver_job`, `grafo_do_job`,
+`mapa_do_terreno`, `nichos`, `funil`, `pendencias` e `atacar_job`. O copiloto as usa, e o servidor MCP as publica
+para qualquer cliente. O MCP também expõe o recurso `searchfreela://doutrina` (docs/ESTRATEGIA.md) e o prompt
+`plano_do_dia`.
+
+```powershell
+cd backend; npm run build
+```
+
+- **Claude Code:** o `.mcp.json` na raiz do projeto já registra o servidor `searchfreela`; aprove-o ao abrir o projeto.
+- **Claude Desktop:** em `claude_desktop_config.json`, adicione
+  `"searchfreela": { "command": "node", "args": ["C:\\Huppers\\Projetos\\searchFreela\\backend\\dist\\mcp\\server.js"] }`.
+- **Inspecionar à mão:** `npx @modelcontextprotocol/inspector node backend/dist/mcp/server.js`.
+
+O processo MCP não agenda coletas e escreve logs só em stderr, porque stdout é o canal do protocolo. Ele lê o
+mesmo banco da API.
+
 ## Motor de IA plugável (`backend/src/llm/`)
 
 | Arquivo | Papel |
 |---|---|
 | `provider.ts` | Interface `LlmProvider` (o contrato que todo motor cumpre) |
-| `openai-compatible.provider.ts` | Um cliente `fetch` para qualquer API no formato OpenAI: **OpenRouter**, **Ollama**, LM Studio, Groq |
+| `openai-compatible.provider.ts` | Um cliente `fetch` para qualquer API no formato OpenAI: **OpenRouter**, **Ollama**, LM Studio, Groq. Também entrega o `ChatOpenAI` (LangChain) do copiloto |
 | `anthropic.provider.ts` | Claude direto (opcional, pago), com cache de prompt |
 | `structured.ts` | Zod → JSON Schema, extração de JSON (remove `<think>` e cercas), validação |
 | `llm.service.ts` | Escolhe o provedor pelo `.env`, conta a cota do dia, reserva cota para ataques |
@@ -122,11 +216,12 @@ Exemplo: um agente que sugere **pacotes de serviço** a partir dos jobs ganhos.
 Para um fluxo com várias etapas, decisões e laços, crie um grafo novo seguindo `attack.graph.ts`:
 estado com `Annotation.Root`, um nó por agente, `addConditionalEdges` para decidir o caminho.
 
-## Ideias do repositório UNIPDS que ainda não usamos (e quando valem)
+## Ideias do repositório UNIPDS: o que já entrou e o que fica para depois
 
-| Ideia | Projeto de referência | Quando adotar |
+| Ideia | Projeto de referência | Situação |
 |---|---|---|
-| RAG com pgvector/embeddings sobre o Arsenal | bot-embaixador, holocron | quando o Arsenal passar de ~30 provas e não couber mais inteiro no contexto |
-| GraphRAG (Neo4j) | alvorada_real_estate, graphrag-poc | se quiser cruzar clientes, tecnologias e resultados ("quem contrata integração ERP?") |
+| GraphRAG | alvorada_real_estate, graphrag-poc | **feito em versão leve**: grafo em SQLite, sem Neo4j. Migrar para Neo4j só se quiser Cypher e consultas de muitos saltos |
+| Servidor MCP | mcp-OmniMatch, consultor-contas | **feito** (stdio). Um transporte HTTP (Streamable HTTP) permitiria usar de outra máquina |
+| Agente com ferramentas (ReAct) | vários | **feito**: copiloto |
+| RAG com embeddings sobre o Arsenal | bot-embaixador, holocron | quando o Arsenal passar de ~30 provas e não couber inteiro no contexto. O grafo já cobre a busca por skill |
 | Classificador LLM de segurança (safeguard) | bot-embaixador | se começar a colar textos de fontes desconhecidas em volume |
-| Servidor MCP | mcp-OmniMatch, consultor-contas | para usar o searchFreela de dentro do Claude/IDE (consultar jobs, gerar proposta por chat) |
