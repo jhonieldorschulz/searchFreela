@@ -97,6 +97,17 @@ export interface Stats {
   funnel: Funnel;
   dailyGoal: number;
   followupsDue: number;
+  llm?: LlmStatus;
+}
+
+export interface LlmStatus {
+  provider: string | null;
+  configured: boolean;
+  models: { writer: string[]; triage: string[] };
+  usedToday: number;
+  dailyLimit: number;
+  remaining: number | null;
+  triageEnabled: boolean;
 }
 
 export interface SourceInfo {

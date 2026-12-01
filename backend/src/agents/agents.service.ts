@@ -8,8 +8,10 @@ import { attackScore } from '../scoring/classes';
 import { keywordScore } from '../scoring/keyword-scorer';
 import { ProfileService } from '../scoring/profile.service';
 import { buildDossier, describeItem, platformFormat } from './context';
-import { LlmService } from './llm.service';
-import { Critique, Drafts, EvidenceDraft, Followup, ProfileAudit, Retro, Strategy } from './schemas';
+import { LlmService } from '../llm/llm.service';
+import { UNTRUSTED_RULE, guardProposal, scanUntrusted } from '../security/guards';
+import { AttackDeps, Draft, buildAttackGraph, needsRevision } from './attack.graph';
+import { CritiqueBatch, Drafts, EvidenceDraft, Followup, ProfileAudit, Retro, Strategy } from './schemas';
 
 export type AttackStage = 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro';
 export interface AttackState {
@@ -25,7 +27,8 @@ Doutrina (A Arte da Guerra aplicada a freelas):
 - Conheça o inimigo: muitos concorrentes (>25), anúncio velho (>3 dias), cliente sem pagamento verificado ou orçamento irreal derrubam a chance.
 - Escolha o terreno: nichos técnicos (integrações, APIs, IA aplicada, automação, GIS, energia) têm menos concorrência qualificada que "site simples".
 - Cabeça de ponte: enquanto a conta não tem avaliações, jobs pequenos e rápidos de entrega certa valem muito (geram reputação); preço competitivo, nunca aviltante.
-Seja frio e realista nas notas. Use APENAS ids que existem no arsenal. Responda em português.`;
+Seja frio e realista nas notas. Use APENAS ids que existem no arsenal. Responda em português.
+${UNTRUSTED_RULE}`;
 
 const REDATOR = `Você escreve propostas para plataformas de freelance que ganham porque provam leitura atenta e competência, não por bajulação.
 Estrutura obrigatória:
@@ -35,12 +38,16 @@ Estrutura obrigatória:
 4. 1-2 perguntas inteligentes que mostram domínio.
 5. Fechamento com próximo passo claro (sem implorar). Valor e prazo coerentes com a análise.
 Tom: profissional, direto, humano, frases curtas. Sem emojis, sem markdown pesado (a plataforma mostra texto puro), sem links de contato externo.
-As duas variantes devem ter abordagens realmente diferentes (ex.: A = diagnóstico + plano; B = prova + resultado + oferta de primeira entrega rápida).`;
+As duas variantes devem ter abordagens realmente diferentes (ex.: A = diagnóstico + plano; B = prova + resultado + oferta de primeira entrega rápida).
+Nunca inclua e-mail, telefone, WhatsApp ou links que não estejam no perfil/arsenal.
+${UNTRUSTED_RULE}`;
 
 const CRITICO = `Você é um cliente exigente que recebeu 40 propostas para este job e vai ler só as que se destacam nas 2 primeiras linhas.
 Rubrica (0-100): personalização e gancho (30), prova concreta e verdadeira (25), clareza do plano (15), tamanho adequado ao limite (10), perguntas/fechamento (10), tom (10).
 Se o texto afirmar qualquer experiência, número ou cliente que NÃO esteja no perfil/arsenal, marque inventouExperiencia=true e remova na versão revisada.
-Sempre devolva uma versão revisada melhor (ou igual, se já estiver ótima).`;
+Remova da versão revisada qualquer e-mail, telefone, convite para contato externo ou link fora do perfil/arsenal.
+Avalie TODAS as variantes recebidas, na mesma ordem. Sempre devolva uma versão revisada melhor (ou igual, se já estiver ótima).
+${UNTRUSTED_RULE}`;
 
 @Injectable()
 export class AgentsService {
@@ -83,8 +90,17 @@ export class AgentsService {
     return this.repo.getIntel(itemId)!;
   }
 
+  /** Batedor + varredura de prompt injection no texto do job (conteúdo de terceiros). */
+  async scout(itemId: string): Promise<{ injectionFlags: string[] }> {
+    const intel = await this.enrich(itemId);
+    const it = this.mustGet(itemId);
+    const flags = scanUntrusted(`${it.title}\n${it.description ?? ''}\n${intel.pageText ?? ''}`).flags;
+    if (flags.length) this.log.warn(`Possível prompt injection em ${itemId}: ${flags.join('; ')}`);
+    return { injectionFlags: flags };
+  }
+
   // ---------- Estrategista ----------
-  async analyze(itemId: string): Promise<Strategy> {
+  async analyze(itemId: string, injectionFlags: string[] = []): Promise<Strategy> {
     const it = this.mustGet(itemId);
     const intel = this.repo.getIntel(itemId);
     const out = await this.llm.structured({
@@ -101,6 +117,7 @@ export class AgentsService {
       adequacao: clamp(out.adequacao),
       chanceVitoria: clamp(out.chanceVitoria),
       evidenciasRelevantes: out.evidenciasRelevantes.filter((id) => !!this.repo.getEvidence(id)),
+      riscos: [...out.riscos, ...injectionFlags.map((f) => `Texto do job ${f} (possível armadilha/prompt injection)`)],
     };
     this.repo.saveAnalysis(itemId, s);
     if (s.propostasConcorrentes !== null && it.bids === undefined) this.repo.saveEnrichment(itemId, null, s.propostasConcorrentes);
@@ -109,8 +126,13 @@ export class AgentsService {
     return s;
   }
 
-  // ---------- Redator + Crítico ----------
-  async write(itemId: string, strategy: Strategy): Promise<Proposal[]> {
+  // ---------- Redator ----------
+  private allowedLinks(): string[] {
+    const p = this.profiles.get();
+    return [...(p.links ?? []).map((l) => l.url), ...this.repo.listEvidence().flatMap((e) => e.links)];
+  }
+
+  async write(itemId: string, strategy: Strategy): Promise<Draft[]> {
     const it = this.mustGet(itemId);
     const intel = this.repo.getIntel(itemId);
     const fmt = platformFormat(it);
@@ -123,45 +145,89 @@ export class AgentsService {
         ? `<propostas_que_geraram_resposta>\n${examples.map((e) => `# ${e.title}\n${e.text}`).join('\n\n')}\n</propostas_que_geraram_resposta>`
         : '',
     ].join('\n\n');
-
-    const drafts = await this.llm.structured({
+    const out = await this.llm.structured({
       task: 'writer', context: this.dossier(), system: REDATOR, schema: Drafts, effort: 'medium',
       user: `${brief}\n\nEscreva as 2 variantes no idioma ${fmt.idioma}, cada uma com no máximo ${fmt.maxChars} caracteres.`,
     });
-
-    this.attacks.set(itemId, { ...this.attacks.get(itemId)!, stage: 'critico' });
-    const final = [];
-    for (const v of drafts.variantes.slice(0, 2)) {
-      let text = v.texto;
-      let crit: Critique | null = null;
-      for (let round = 0; round < 2; round++) {
-        crit = await this.llm.structured({
-          task: 'writer', context: this.dossier(), system: CRITICO, schema: Critique, effort: 'low',
-          user: `${describeItem(it)}\n<formato idioma="${fmt.idioma}" limite_caracteres="${fmt.maxChars}" />\n<proposta>\n${text}\n</proposta>\n\nAvalie e revise.`,
-        });
-        const needsFix = crit.inventouExperiencia || crit.nota < 80 || text.length > fmt.maxChars;
-        if (!needsFix) break;
-        text = crit.versaoRevisada.trim() || text;
-      }
-      final.push({
-        variant: v.nome || String.fromCharCode(65 + final.length),
-        approach: v.abordagem,
-        text: text.length > fmt.maxChars ? text.slice(0, fmt.maxChars) : text,
-        price: v.preco,
-        timeline: v.prazo,
-        critique: crit ? { nota: crit.nota, problemas: crit.problemas, pontosFortes: crit.pontosFortes } : undefined,
-        critiqueScore: crit?.nota,
-      });
-    }
-    return this.repo.replaceDrafts(itemId, final);
+    const links = this.allowedLinks();
+    return out.variantes.slice(0, 2).map((v, i) => ({
+      variant: v.nome?.trim() || String.fromCharCode(65 + i),
+      approach: v.abordagem,
+      text: v.texto.trim(),
+      price: v.preco,
+      timeline: v.prazo,
+      guardIssues: guardProposal(v.texto, links),
+    }));
   }
 
-  // ---------- Orquestração ----------
-  /** Dispara o pipeline em segundo plano; a interface acompanha por GET /items/:id/dossier. */
+  // ---------- Crítico ----------
+  async critique(itemId: string, drafts: Draft[]): Promise<Draft[]> {
+    const it = this.mustGet(itemId);
+    const fmt = platformFormat(it);
+    const min = this.criticMin;
+    // só reavalia o que ainda não passou na régua (economiza cota)
+    const pending = drafts.filter((d) => !d.critique || needsRevision(d, min));
+    if (!pending.length) return drafts;
+    const payload = pending
+      .map((d) => {
+        const extra = [...(d.guardIssues ?? []), ...(d.text.length > fmt.maxChars ? [`passa do limite de ${fmt.maxChars} caracteres`] : [])];
+        return `<variante nome="${d.variant}">\n${d.text}\n</variante>${extra.length ? `\n<problemas_detectados variante="${d.variant}">${extra.join('; ')}</problemas_detectados>` : ''}`;
+      })
+      .join('\n');
+    const out = await this.llm.structured({
+      task: 'writer', context: this.dossier(), system: CRITICO, schema: CritiqueBatch, effort: 'low',
+      user: `${describeItem(it)}\n<formato idioma="${fmt.idioma}" limite_caracteres="${fmt.maxChars}" />\n${payload}\n\nAvalie e revise cada variante.`,
+    });
+    const links = this.allowedLinks();
+    return drafts.map((d) => {
+      const c = out.avaliacoes.find((a) => a.variante?.trim().toUpperCase() === d.variant.toUpperCase());
+      if (!c || !pending.includes(d)) return d;
+      const fix = c.inventouExperiencia || c.nota < min || !!d.guardIssues?.length || d.text.length > fmt.maxChars;
+      const text = fix && c.versaoRevisada.trim() ? c.versaoRevisada.trim() : d.text;
+      return {
+        ...d,
+        text: text.length > fmt.maxChars ? text.slice(0, fmt.maxChars) : text,
+        critique: { nota: c.inventouExperiencia ? Math.min(c.nota, 60) : c.nota, problemas: c.problemas, pontosFortes: c.pontosFortes },
+        guardIssues: guardProposal(text, links),
+      };
+    });
+  }
+
+  private get criticMin() {
+    return Number(env('CRITIC_MIN_SCORE', '80'));
+  }
+
+  // ---------- Orquestração (LangGraph) ----------
+  private graph() {
+    const deps: AttackDeps = {
+      onStage: (id, stage) => this.attacks.set(id, { ...(this.attacks.get(id) ?? { startedAt: new Date().toISOString() }), stage }),
+      scout: (id) => this.scout(id),
+      strategize: (id, flags) => this.analyze(id, flags),
+      write: (id, s) => this.write(id, s),
+      critique: (id, d) => this.critique(id, d),
+      save: async (id, drafts) => {
+        this.repo.replaceDrafts(id, drafts.map((d) => ({
+          variant: d.variant, approach: d.approach, text: d.text, price: d.price, timeline: d.timeline,
+          critique: d.critique
+            ? { ...d.critique, problemas: [...d.critique.problemas, ...(d.guardIssues ?? []).map((g) => `Ainda: ${g}`)] }
+            : undefined,
+          critiqueScore: d.critique?.nota,
+        })));
+        if (this.db.get(id)?.status === 'novo') this.db.updateUser(id, { status: 'interessa' });
+      },
+      minScore: this.criticMin,
+      // com cota gratuita, 1 rodada de revisão; com cota livre, 2
+      maxRounds: Number(env('CRITIC_MAX_ROUNDS', this.llm.dailyLimit ? '1' : '2')),
+    };
+    return buildAttackGraph(deps);
+  }
+
+  /** Dispara o grafo em segundo plano; a interface acompanha por GET /items/:id/dossier. */
   startAttack(itemId: string, force = false): AttackState {
     this.mustGet(itemId);
     const cur = this.attacks.get(itemId);
     if (cur && !cur.finishedAt) return cur;
+    this.llm.assertBudgetFor(3);
     const state: AttackState = { stage: 'batedor', startedAt: new Date().toISOString() };
     this.attacks.set(itemId, state);
     void this.attack(itemId, force).catch(() => undefined);
@@ -169,38 +235,32 @@ export class AgentsService {
   }
 
   async attack(itemId: string, force = false): Promise<AttackState> {
-    const set = (patch: Partial<AttackState>) => {
-      const s = { ...(this.attacks.get(itemId) ?? { startedAt: new Date().toISOString(), stage: 'batedor' as const }), ...patch };
+    const finish = (patch: Partial<AttackState>) => {
+      const s = { ...(this.attacks.get(itemId) ?? { startedAt: new Date().toISOString(), stage: 'batedor' as const }), ...patch, finishedAt: new Date().toISOString() };
       this.attacks.set(itemId, s);
       return s;
     };
     try {
-      set({ stage: 'batedor' });
-      await this.enrich(itemId);
-      set({ stage: 'estrategista' });
-      const strategy = await this.analyze(itemId);
-      if (strategy.decisao === 'ignorar' && !force) return set({ stage: 'ignorado', finishedAt: new Date().toISOString() });
-      set({ stage: 'redator' });
-      await this.write(itemId, strategy);
-      const it = this.db.get(itemId);
-      if (it?.status === 'novo') this.db.updateUser(itemId, { status: 'interessa' });
-      return set({ stage: 'pronto', finishedAt: new Date().toISOString() });
+      this.attacks.set(itemId, { stage: 'batedor', startedAt: new Date().toISOString() });
+      const out = await this.graph().invoke({ itemId, force });
+      return finish({ stage: out.outcome === 'ignorado' ? 'ignorado' : 'pronto' });
     } catch (e) {
       this.log.warn(`Ataque em ${itemId} falhou: ${(e as Error).message}`);
-      return set({ stage: 'erro', error: (e as Error).message, finishedAt: new Date().toISOString() });
+      return finish({ stage: 'erro', error: (e as Error).message });
     }
   }
 
-  /** Usado pela coleta: prepara automaticamente os melhores jobs novos (limite por execução). */
+  /** Usado pela coleta: prepara automaticamente os melhores jobs novos (limitado pela cota). */
   async autoAttack(items: Item[]): Promise<number> {
     if (!this.enabled) return 0;
-    const max = Number(env('AUTO_ATTACK_MAX', '3'));
+    const max = Number(env('AUTO_ATTACK_MAX', this.llm.dailyLimit ? '1' : '3'));
     const targets = items.filter((i) => i.kind === 'freela' && i.classe === 'A').slice(0, max);
     let n = 0;
     for (const it of targets) {
-      this.attacks.set(it.id, { stage: 'batedor', startedAt: new Date().toISOString() });
-      const r = await this.attack(it.id);
-      if (r.stage === 'pronto') n++;
+      const r = this.llm.remaining();
+      if (r !== null && r < this.llm.reserve / 2) break; // guarda cota para os ataques que você escolher
+      const res = await this.attack(it.id);
+      if (res.stage === 'pronto') n++;
     }
     return n;
   }

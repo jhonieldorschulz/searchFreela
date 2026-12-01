@@ -66,7 +66,7 @@ const EVENT_LABEL: Record<EventType, string> = {
               <div class="flex items-center gap-3 rounded-lg border border-violet-400/30 bg-violet-400/5 p-3 text-sm">
                 <span class="h-2 w-2 animate-pulse rounded-full bg-violet-300"></span>
                 {{ stageLabel[d.attack!.stage] }}
-                <span class="ml-auto text-xs text-sf-muted">leva 1–3 min; pode fechar este painel</span>
+                <span class="ml-auto text-xs text-sf-muted">modelos gratuitos levam 1–5 min; pode fechar este painel</span>
               </div>
             } @else if (!d.proposals.length || d.attack?.stage === 'ignorado') {
               <div class="rounded-lg border border-sf-border bg-sf-surface p-3">
@@ -79,7 +79,7 @@ const EVENT_LABEL: Record<EventType, string> = {
                 } @else {
                   <p class="text-sm text-sf-muted">Os agentes leem a página do job, avaliam a concorrência e escrevem 2 propostas revisadas.</p>
                   <button type="button" class="btn btn-primary mt-2" [disabled]="!state.llmEnabled()" (click)="attack()">⚔ Atacar este job</button>
-                  @if (!state.llmEnabled()) { <p class="mt-2 text-xs text-sf-muted">Defina ANTHROPIC_API_KEY no backend/.env para ligar os agentes.</p> }
+                  @if (!state.llmEnabled()) { <p class="mt-2 text-xs text-sf-muted">Defina OPENROUTER_API_KEY (gratuita em openrouter.ai) ou um Ollama local no backend/.env para ligar os agentes.</p> }
                 }
               </div>
             }

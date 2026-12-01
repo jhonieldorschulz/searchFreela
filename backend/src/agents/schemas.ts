@@ -35,6 +35,7 @@ export const Drafts = z.object({
 export type Drafts = z.infer<typeof Drafts>;
 
 export const Critique = z.object({
+  variante: z.string().describe('Nome da variante avaliada ("A" ou "B")'),
   nota: z.number().int().describe('0-100 pela rubrica'),
   problemas: z.array(z.string()),
   pontosFortes: z.array(z.string()),
@@ -42,6 +43,10 @@ export const Critique = z.object({
   versaoRevisada: z.string().describe('A proposta reescrita corrigindo todos os problemas (mesmo idioma, dentro do limite de caracteres)'),
 });
 export type Critique = z.infer<typeof Critique>;
+
+/** O crítico avalia todas as variantes numa única chamada (economiza a cota gratuita). */
+export const CritiqueBatch = z.object({ avaliacoes: z.array(Critique) });
+export type CritiqueBatch = z.infer<typeof CritiqueBatch>;
 
 export const Followup = z.object({
   mensagem: z.string().describe('Mensagem curta de follow-up, pronta para colar'),

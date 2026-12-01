@@ -101,7 +101,7 @@ export class CollectService implements OnApplicationBootstrap {
 
     // Passo 4a: avaliação por LLM nos novos itens mais promissores
     let llmEvaluated = 0;
-    if (this.llm.enabled && newIds.length) {
+    if (this.llm.canRun() && newIds.length) {
       const min = Number(env('LLM_MIN_KEYWORD_SCORE', '35'));
       const max = Number(env('LLM_MAX_PER_RUN', '25'));
       const candidates = this.db
@@ -110,6 +110,7 @@ export class CollectService implements OnApplicationBootstrap {
         .sort((a, b) => b.score - a.score)
         .slice(0, max);
       for (const it of candidates) {
+        if (!this.llm.canRun()) break; // cota reservada para os ataques
         const ev = await this.llm.evaluate(it, profile);
         if (!ev) continue;
         const extra = [ev.valor && `Valor: ${ev.valor}`, ev.prazo && `Prazo: ${ev.prazo}`].filter(Boolean).join(' · ');

@@ -6,6 +6,7 @@ import { LlmScorerService } from '../scoring/llm-scorer.service';
 import { ProfileService } from '../scoring/profile.service';
 import { WorkRepo } from '../db/work.repo';
 import { env } from '../common/config';
+import { LlmService } from '../llm/llm.service';
 
 const KINDS: ItemKind[] = ['freela', 'vaga', 'edital'];
 const STATUSES = ITEM_STATUSES;
@@ -18,6 +19,7 @@ export class ItemsController {
     private readonly llm: LlmScorerService,
     private readonly profiles: ProfileService,
     private readonly repo: WorkRepo,
+    private readonly llmCore: LlmService,
   ) {}
 
   @Get('items')
@@ -88,6 +90,7 @@ export class ItemsController {
       running: this.collect.isRunning,
       lastRun: this.collect.lastSummary ?? this.lastRunFromDb(),
       llmEnabled: this.llm.enabled,
+      llm: this.llmCore.status(),
       funnel: this.repo.funnel(30),
       dailyGoal: this.profiles.get().metaDiaria ?? Number(env('DAILY_GOAL', '5')),
       followupsDue: this.repo.followupsDue().length,

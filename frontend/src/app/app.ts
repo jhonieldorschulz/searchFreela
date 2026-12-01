@@ -40,6 +40,14 @@ import { relative } from './shared/format';
               <span class="text-sf-text">↻</span>
             </button>
           }
+          @if (llm(); as l) {
+            <span class="hidden items-center gap-1.5 lg:flex" [title]="llmTitle()">
+              <span [class]="l.configured ? 'text-violet-300' : 'text-sf-muted'">✦</span>
+              @if (l.configured) {
+                {{ l.provider }}@if (l.dailyLimit) { · <span class="tabular-nums" [class.text-amber-300]="(l.remaining ?? 99) < 8">{{ l.usedToday }}/{{ l.dailyLimit }}</span> }
+              } @else { IA desligada }
+            </span>
+          }
           <a routerLink="/fontes" routerLinkActive="!text-sf-text" title="Fontes monitoradas" class="rounded-md p-1 text-base hover:text-sf-text">⚙</a>
         </div>
       </div>
@@ -60,6 +68,13 @@ export class App implements OnInit {
   ];
   protected readonly lastRun = computed(() => relative(this.state.stats()?.lastRun?.finishedAt));
   protected readonly failed = computed(() => this.state.stats()?.lastRun?.sources.filter((s) => !s.ok).length ?? 0);
+  protected readonly llm = computed(() => this.state.stats()?.llm ?? null);
+  protected readonly llmTitle = computed(() => {
+    const l = this.llm();
+    if (!l?.configured) return 'Nenhum motor de IA: defina OPENROUTER_API_KEY ou OLLAMA_MODEL no backend/.env';
+    const cota = l.dailyLimit ? `Cota de hoje: ${l.usedToday} de ${l.dailyLimit} requisições.` : 'Sem limite diário.';
+    return `Motor: ${l.provider} · ${l.models.writer.join(', ')}. ${cota} Triagem por IA: ${l.triageEnabled ? 'ligada' : 'pausada (cota reservada para propostas)'}.`;
+  });
   protected readonly badge = computed(() => {
     const s = this.state.stats();
     return s ? (s.funnel?.drafts ?? 0) + (s.followupsDue ?? 0) : 0;

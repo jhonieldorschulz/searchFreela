@@ -5,7 +5,7 @@ import { DatabaseService } from '../db/database.service';
 import { EVENT_TYPES, EventType, EvidenceInput, ProposalStatus, WorkRepo } from '../db/work.repo';
 import { FullProfile, ProfileService } from '../scoring/profile.service';
 import { AgentsService } from './agents.service';
-import { LlmUnavailableError } from './llm.service';
+import { LlmService, LlmUnavailableError } from '../llm/llm.service';
 
 /** Erros dos agentes viram 400 com mensagem legível na interface. */
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -25,7 +25,14 @@ export class AgentsController {
     private readonly agents: AgentsService,
     private readonly profiles: ProfileService,
     private readonly collect: CollectService,
+    private readonly llm: LlmService,
   ) {}
+
+  /** Qual motor de IA está ligado, modelos e cota do dia. */
+  @Get('llm/status')
+  llmStatus() {
+    return ok(this.llm.status());
+  }
 
   private mustItem(id: string) {
     const it = this.db.get(id);
@@ -56,7 +63,12 @@ export class AgentsController {
   @Post('items/:id/attack')
   attack(@Param('id') id: string, @Query('force') force?: string) {
     if (!this.agents.enabled) throw new BadRequestException(new LlmUnavailableError().message);
-    return ok(this.agents.startAttack(id, force === 'true'));
+    try {
+      return ok(this.agents.startAttack(id, force === 'true'));
+    } catch (e) {
+      if (e instanceof NotFoundException) throw e;
+      throw new BadRequestException((e as Error).message);
+    }
   }
 
   @Post('items/import')

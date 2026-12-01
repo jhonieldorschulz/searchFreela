@@ -98,8 +98,13 @@ describe('pipeline de ataque (LLM simulado)', () => {
     angulo: 'integrações', evidenciasRelevantes: [9999], perguntasInteligentes: ['Qual ERP?'], precoSugerido: 'R$ 3.000', prazoSugerido: '10 dias',
   };
   const calls: string[] = [];
+  let critiqueScore = 85;
   const llm: any = {
     enabled: true,
+    dailyLimit: 0,
+    reserve: 0,
+    remaining: () => null,
+    assertBudgetFor: () => undefined,
     structured: jest.fn(async (c: any) => {
       const shape = Object.keys(c.schema.shape);
       calls.push(shape[0]);
@@ -107,10 +112,14 @@ describe('pipeline de ataque (LLM simulado)', () => {
       if (shape.includes('variantes')) {
         return { variantes: [
           { nome: 'A', abordagem: 'diagnóstico', texto: 'Vi que os pedidos são lançados à mão…', preco: 'R$ 3.000', prazo: '10 dias' },
-          { nome: 'B', abordagem: 'prova', texto: 'Já integrei VTEX a ERP…', preco: 'R$ 2.800', prazo: '8 dias' },
+          { nome: 'B', abordagem: 'prova', texto: 'Já integrei VTEX a ERP… me chame no whatsapp 45 99999-1234', preco: 'R$ 2.800', prazo: '8 dias' },
         ] };
       }
-      return { nota: 85, problemas: [], pontosFortes: ['gancho'], inventouExperiencia: false, versaoRevisada: '' };
+      const variants = [...c.user.matchAll(/<variante nome="(\w)">/g)].map((m: any) => m[1]);
+      return { avaliacoes: variants.map((v: string) => ({
+        variante: v, nota: critiqueScore, problemas: [], pontosFortes: ['gancho'], inventouExperiencia: false,
+        versaoRevisada: `Versão revisada ${v} sem contato.`,
+      })) };
     }),
   };
   const agents = new AgentsService(db, repo, llm, profiles);
@@ -128,8 +137,22 @@ describe('pipeline de ataque (LLM simulado)', () => {
     const props = repo.proposalsFor(id);
     expect(props).toHaveLength(2);
     expect(props[0].critiqueScore).toBe(85);
+    // a variante B tinha WhatsApp/telefone: o guarda de saída forçou a versão revisada
+    expect(props.find((p) => p.variant === 'B')!.text).toBe('Versão revisada B sem contato.');
+    expect(props.find((p) => p.variant === 'A')!.text).toContain('pedidos');
+    // estrategista + redator + 1 crítico em lote = 3 chamadas
+    expect(calls).toEqual(['resumo', 'variantes', 'avaliacoes']);
     // ids de evidência inexistentes são descartados (o agente não pode citar prova que não existe)
     expect(repo.getIntel(id)?.analysis.evidenciasRelevantes).toEqual([]);
+  });
+
+  it('crítico abaixo da régua dispara nova rodada (laço do grafo)', async () => {
+    calls.length = 0;
+    critiqueScore = 50;
+    const [id] = db.upsert('workana', 'Workana', 'freela', [{ externalId: 'api2', title: 'API', url: 'https://w/api2' }]);
+    expect((await agents.attack(id)).stage).toBe('pronto');
+    expect(calls.filter((c) => c === 'avaliacoes')).toHaveLength(2);
+    critiqueScore = 85;
   });
 
   it('decisão "ignorar" não gera proposta, a menos que forçado', async () => {

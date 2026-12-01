@@ -21,6 +21,11 @@ Clique em qualquer job para abrir o **dossiê**: análise do estrategista, duas 
 
 ## Agentes
 
+Orquestrados com **LangGraph**, movidos a **OpenRouter** (modelos gratuitos), Ollama local ou Anthropic.
+Arquitetura, cota gratuita e como criar seus próprios agentes: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+
+Para ligar sem custo: crie uma chave em https://openrouter.ai/keys e coloque em `OPENROUTER_API_KEY` no `backend/.env`.
+
 | Agente | O que faz |
 |---|---|
 | Batedor | Abre a página do job e extrai texto completo e nº de propostas concorrentes. |
@@ -93,12 +98,12 @@ Playwright. Para isso, rode uma vez `npx playwright install chromium` dentro de 
 
 1. **Palavras-chave (sempre):** 0 a 100, com os motivos visíveis em "detalhes" no card.
    Em freelas, a concorrência pesa: mais de 25 propostas tira 10 pontos, mais de 50 tira 20, até 5 dá +5.
-2. **Triagem por IA (opcional):** com `ANTHROPIC_API_KEY`, os itens novos com nota ≥ `LLM_MIN_KEYWORD_SCORE`
-   (até `LLM_MAX_PER_RUN` por coleta) recebem nota e resumo de um modelo barato (`LLM_MODEL_TRIAGE`).
-3. **Estrategista (opcional):** ao atacar um job, a nota passa a ser adequação × chance de vitória (`LLM_MODEL_WRITER`).
+2. **Triagem por IA (opcional):** com um motor de IA configurado e cota sobrando, os itens novos com nota ≥ `LLM_MIN_KEYWORD_SCORE`
+   (até `LLM_MAX_PER_RUN` por coleta) recebem nota e resumo. No plano gratuito ela pausa para reservar cota às propostas.
+3. **Estrategista (opcional):** ao atacar um job, a nota passa a ser adequação × chance de vitória.
 
 Classes: **A ≥ 70** (atacar), **B 50–69** (olhar), **C < 50** (ignorar), a mesma regra no backend, nos alertas e no painel.
-Os agentes geram custo na sua conta da Anthropic; o perfil e o Arsenal vão com cache de prompt para baratear.
+Com OpenRouter `:free` ou Ollama não há custo; com Anthropic, o perfil e o Arsenal vão com cache de prompt.
 
 ## Alertas no Telegram
 
@@ -127,6 +132,7 @@ Sem Telegram configurado, os alertas aparecem só no log do backend.
 | GET/PUT | `/api/profile` · POST `/api/profile/audit` | Perfil editável · auditor por plataforma |
 | GET/POST/PATCH/DELETE | `/api/evidence` · POST `/api/evidence/draft` · GET `/api/evidence/gaps` | Arsenal, entrevistador, lacunas |
 | GET | `/api/portfolio.html?lang=en` | Portfólio público gerado do Arsenal |
+| GET | `/api/llm/status` | Motor de IA ativo, modelos e cota do dia |
 
 ## Testes
 

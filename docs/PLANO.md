@@ -58,3 +58,16 @@ Próximos:
 - Validar os agentes com chave da Anthropic em 3 jobs reais (Workana, 99Freelas, Upwork via Colar vaga).
 - Detectar job encerrado/contratado na página (Sentinela) e respostas por e-mail das plataformas.
 
+## Passo 6 — Agentes próprios, sem custo (01/12/2026)
+
+- Motor plugável: OpenRouter (modelos gratuitos, fallback entre modelos), Ollama/LM Studio local, Anthropic opcional.
+- Orquestração do ataque em LangGraph (grafo com rota condicional e laço de revisão), no padrão dos projetos UNIPDS.
+- Saída estruturada com 3 redes: response_format, schema no prompt, validação Zod com reparo.
+- Cota diária com reserva para ataques (50 req/dia do OpenRouter gratuito ≈ 11 ataques).
+- Defesa contra prompt injection em 3 camadas (entrada, isolamento, saída).
+- Documentado em `docs/ARQUITETURA.md`, com o passo a passo para criar novos agentes.
+
+Próximos:
+- Criar a chave gratuita do OpenRouter e validar 3 ataques reais (qualidade em PT dos modelos gratuitos).
+- Comparar com Ollama `qwen3:8b` local na RTX 3050.
+

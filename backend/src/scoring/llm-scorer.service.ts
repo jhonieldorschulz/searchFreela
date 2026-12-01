@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import { LlmService } from '../agents/llm.service';
+import { LlmService } from '../llm/llm.service';
 import { Item } from '../common/types';
 import { Profile } from './profile';
 
@@ -24,6 +24,11 @@ export class LlmScorerService {
 
   get enabled(): boolean {
     return this.llm.enabled;
+  }
+
+  /** Triagem por IA só quando sobra cota além da reserva para propostas. */
+  canRun(): boolean {
+    return this.llm.canTriage();
   }
 
   async evaluate(item: Item, profile: Profile): Promise<Evaluation | null> {

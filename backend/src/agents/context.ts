@@ -1,6 +1,7 @@
 import { Item } from '../common/types';
 import { Evidence } from '../db/work.repo';
 import { FullProfile } from '../scoring/profile.service';
+import { fenceUntrusted } from '../security/guards';
 
 export interface PlatformFormat {
   idioma: 'pt-BR' | 'en';
@@ -71,12 +72,12 @@ export function describeItem(item: Item, pageText?: string): string {
       {
         plataforma: item.sourceName, titulo: item.title, cliente: item.company, orcamento: item.budget, tipo_contrato: item.contract,
         local: item.location, tags: item.tags, publicado_em: item.publishedAt, visto_em: item.firstSeenAt, prazo: item.deadline,
-        propostas_concorrentes: item.bids, link: item.url, descricao_resumida: item.description,
+        propostas_concorrentes: item.bids, link: item.url, descricao_resumida: fenceUntrusted(item.description),
       },
       null,
       1,
     ),
     '</job>',
-    pageText ? `<pagina_do_job>\n${pageText}\n</pagina_do_job>` : '',
+    pageText ? `<pagina_do_job>\n${fenceUntrusted(pageText)}\n</pagina_do_job>` : '',
   ].join('\n');
 }
