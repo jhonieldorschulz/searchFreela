@@ -34,3 +34,16 @@ describe('keywordScore', () => {
     expect(r.score).toBeLessThanOrEqual(5);
   });
 });
+
+describe('concorrência', () => {
+  const { keywordScore } = require('../src/scoring/keyword-scorer');
+  const prof = { nome: '', resumo: '', skills: { fortes: ['angular', 'nestjs'], medias: [], dominio: [] }, palavrasNegativas: [], preferencias: { contrato: [], remoto: true }, projetos: [] };
+  it('job saturado perde nota; job com poucas propostas ganha', () => {
+    const base = { kind: 'freela', title: 'Angular e NestJS', tags: [] };
+    const free = keywordScore({ ...base, bids: 2 }, prof).score;
+    const none = keywordScore(base, prof).score;
+    const crowded = keywordScore({ ...base, bids: 180 }, prof).score;
+    expect(free).toBeGreaterThan(none);
+    expect(crowded).toBeLessThan(none - 15);
+  });
+});

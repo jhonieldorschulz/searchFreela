@@ -17,7 +17,7 @@ export interface ScoreResult {
   reasons: string[];
 }
 
-type Scorable = Pick<RawItem, 'title' | 'description' | 'tags' | 'contract' | 'location' | 'deadline' | 'company'> & {
+type Scorable = Pick<RawItem, 'title' | 'description' | 'tags' | 'contract' | 'location' | 'deadline' | 'company' | 'bids'> & {
   kind: ItemKind;
 };
 
@@ -61,6 +61,13 @@ export function keywordScore(item: Scorable | Item, p: Profile, now = new Date()
         score -= 15; reasons.push(`Restrição de local: ${item.location}`);
       }
     }
+  }
+
+  // "Conhece o inimigo": job freela saturado de propostas é batalha difícil para conta nova
+  if (item.kind === 'freela' && typeof item.bids === 'number') {
+    if (item.bids > 50) { score -= 20; reasons.push(`Concorrência alta: ${item.bids} propostas`); }
+    else if (item.bids > 25) { score -= 10; reasons.push(`Concorrência: ${item.bids} propostas`); }
+    else if (item.bids <= 5) { score += 5; reasons.push(`Pouca concorrência: ${item.bids} propostas`); }
   }
 
   const neg = p.palavrasNegativas.filter((t) => has(all, t));

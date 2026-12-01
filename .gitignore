@@ -4,3 +4,5 @@ dist/
 backend/data/
 backend/.env
 *.log
+frontend/proxy.preview.json
+.claude/settings.local.json

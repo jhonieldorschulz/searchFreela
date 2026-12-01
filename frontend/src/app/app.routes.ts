@@ -1,12 +1,17 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 
-const section = () => import('./features/dashboard/dashboard').then((m) => m.Dashboard);
+const toExplore = (kind: string) => () => inject(Router).createUrlTree(['/explorar'], { queryParams: { kind } });
 
 export const routes: Routes = [
-  { path: '', loadComponent: () => import('./features/dashboard/overview').then((m) => m.Overview), title: 'searchFreela · Painel' },
-  { path: 'vagas', loadComponent: section, data: { kind: 'vaga' }, title: 'searchFreela · Vagas remotas' },
-  { path: 'editais', loadComponent: section, data: { kind: 'edital' }, title: 'searchFreela · Editais' },
-  { path: 'freelas', loadComponent: section, data: { kind: 'freela' }, title: 'searchFreela · Jobs freelance' },
+  { path: '', loadComponent: () => import('./features/today/today').then((m) => m.Today), title: 'searchFreela · Hoje' },
+  { path: 'pipeline', loadComponent: () => import('./features/pipeline/pipeline').then((m) => m.Pipeline), title: 'searchFreela · Pipeline' },
+  { path: 'explorar', loadComponent: () => import('./features/explore/explore').then((m) => m.Explore), title: 'searchFreela · Explorar' },
+  { path: 'arsenal', loadComponent: () => import('./features/arsenal/arsenal').then((m) => m.Arsenal), title: 'searchFreela · Arsenal' },
   { path: 'fontes', loadComponent: () => import('./features/sources/sources').then((m) => m.Sources), title: 'searchFreela · Fontes' },
+  // rotas antigas
+  { path: 'freelas', redirectTo: toExplore('freela') },
+  { path: 'vagas', redirectTo: toExplore('vaga') },
+  { path: 'editais', redirectTo: toExplore('edital') },
   { path: '**', redirectTo: '' },
 ];

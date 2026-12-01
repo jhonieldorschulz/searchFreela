@@ -111,7 +111,7 @@ export class WorkRepo {
   }
 
   proposalsFor(itemId: string): Proposal[] {
-    return (this.db.prepare("SELECT * FROM proposals WHERE item_id = ? AND status != 'descartada' ORDER BY id DESC").all(itemId) as any[])
+    return (this.db.prepare("SELECT * FROM proposals WHERE item_id = ? AND status != 'descartada' ORDER BY variant ASC, id DESC").all(itemId) as any[])
       .map((r) => this.toProposal(r));
   }
 

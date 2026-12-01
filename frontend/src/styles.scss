@@ -12,3 +12,10 @@ body { font-family: Inter, system-ui, sans-serif; }
   .btn-primary { @apply border-transparent bg-sf-accent text-sf-bg hover:brightness-110; }
   .chip { @apply inline-flex items-center rounded-md border border-sf-border px-1.5 py-0.5 text-xs text-sf-muted; }
 }
+
+@layer components {
+  .section-title { @apply text-xs font-semibold uppercase tracking-wider text-sf-muted; }
+  .kpi-label { @apply text-xs text-sf-muted; }
+  .kpi { @apply mt-1 text-2xl font-bold tabular-nums; }
+  kbd { @apply rounded border border-sf-border bg-sf-raised px-1 font-sans text-[10px] text-sf-text; }
+}

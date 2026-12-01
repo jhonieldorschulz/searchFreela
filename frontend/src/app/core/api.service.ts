@@ -1,13 +1,27 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { ApiResponse, CollectSummary, Item, ItemFilters, ItemStatus, SourceInfo, Stats } from '../domain/types';
+import {
+  ApiResponse, AttackState, Dossier, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
+  ItemFilters, ItemStatus, Profile, ProfileAudit, Proposal, Retro, SourceInfo, Stats,
+} from '../domain/types';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api';
 
+  private get<T>(path: string, params?: HttpParams) {
+    return this.http.get<ApiResponse<T>>(`${this.base}/${path}`, { params }).pipe(map((r) => r.data as T));
+  }
+  private post<T>(path: string, body: unknown = {}, params?: HttpParams) {
+    return this.http.post<ApiResponse<T>>(`${this.base}/${path}`, body, { params }).pipe(map((r) => r.data as T));
+  }
+  private patch<T>(path: string, body: unknown) {
+    return this.http.patch<ApiResponse<T>>(`${this.base}/${path}`, body).pipe(map((r) => r.data as T));
+  }
+
+  // ---------- itens ----------
   items(f: ItemFilters): Observable<{ items: Item[]; total: number }> {
     let params = new HttpParams();
     for (const [k, v] of Object.entries(f)) {
@@ -18,28 +32,102 @@ export class ApiService {
       .pipe(map((r) => ({ items: r.data ?? [], total: r.meta?.total ?? 0 })));
   }
 
-  update(id: string, patch: { status?: ItemStatus; notes?: string }): Observable<Item> {
-    return this.http.patch<ApiResponse<Item>>(`${this.base}/items/${id}`, patch).pipe(map((r) => r.data!));
+  update(id: string, patch: { status?: ItemStatus; notes?: string }) {
+    return this.patch<Item>(`items/${id}`, patch);
   }
 
-  evaluate(id: string): Observable<Item> {
-    return this.http.post<ApiResponse<Item>>(`${this.base}/items/${id}/evaluate`, {}).pipe(map((r) => r.data!));
+  stats() {
+    return this.get<Stats>('stats');
   }
 
-  stats(): Observable<Stats> {
-    return this.http.get<ApiResponse<Stats>>(`${this.base}/stats`).pipe(map((r) => r.data!));
+  sources() {
+    return this.get<SourceInfo[]>('sources');
   }
 
-  sources(): Observable<SourceInfo[]> {
-    return this.http.get<ApiResponse<SourceInfo[]>>(`${this.base}/sources`).pipe(map((r) => r.data ?? []));
+  /** Dispara a coleta sem esperar; o progresso vem de stats().running. */
+  collect(source?: string) {
+    return this.post<{ started: boolean }>('collect', {}, new HttpParams({ fromObject: source ? { source } : {} }));
   }
 
-  collect(source?: string): Observable<CollectSummary> {
-    const params = new HttpParams({ fromObject: { wait: 'true', ...(source ? { source } : {}) } });
-    return this.http.post<ApiResponse<CollectSummary>>(`${this.base}/collect`, {}, { params }).pipe(map((r) => r.data!));
+  rescore() {
+    return this.post<{ rescored: number }>('rescore');
   }
 
-  rescore(): Observable<{ rescored: number }> {
-    return this.http.post<ApiResponse<{ rescored: number }>>(`${this.base}/rescore`, {}).pipe(map((r) => r.data!));
+  // ---------- agentes ----------
+  dossier(id: string) {
+    return this.get<Dossier>(`items/${id}/dossier`);
+  }
+
+  attack(id: string, force = false) {
+    return this.post<AttackState>(`items/${id}/attack`, {}, new HttpParams({ fromObject: force ? { force: 'true' } : {} }));
+  }
+
+  importJob(body: { url?: string; text?: string; title?: string; source?: string }) {
+    return this.post<Item>('items/import', body);
+  }
+
+  addEvent(id: string, type: EventType, note?: string) {
+    return this.post<ItemEvent>(`items/${id}/events`, { type, note });
+  }
+
+  followup(id: string) {
+    return this.post<{ mensagem: string }>(`items/${id}/followup`);
+  }
+
+  updateProposal(id: number, patch: Partial<Pick<Proposal, 'text' | 'price' | 'timeline' | 'status'>>) {
+    return this.patch<Proposal>(`proposals/${id}`, patch);
+  }
+
+  markSent(id: number) {
+    return this.post<Proposal>(`proposals/${id}/sent`);
+  }
+
+  funnel() {
+    return this.get<Funnel & { followupsDue: FollowupDue[]; retro: Retro | null }>('funnel');
+  }
+
+  retro() {
+    return this.post<Retro>('retro');
+  }
+
+  digest() {
+    return this.post<{ text: string }>('digest');
+  }
+
+  // ---------- perfil e arsenal ----------
+  profile() {
+    return this.get<{ profile: Profile; audits: Record<string, ProfileAudit | null> }>('profile');
+  }
+
+  saveProfile(p: Partial<Profile>) {
+    return this.http.put<ApiResponse<Profile>>(`${this.base}/profile`, p).pipe(map((r) => r.data!));
+  }
+
+  auditProfile(platform: string) {
+    return this.post<ProfileAudit>('profile/audit', { platform });
+  }
+
+  evidence() {
+    return this.get<Evidence[]>('evidence');
+  }
+
+  saveEvidence(e: Partial<Evidence>) {
+    return e.id ? this.patch<Evidence>(`evidence/${e.id}`, e) : this.post<Evidence>('evidence', e);
+  }
+
+  deleteEvidence(id: number) {
+    return this.http.delete<ApiResponse<unknown>>(`${this.base}/evidence/${id}`);
+  }
+
+  draftEvidence(notes: string) {
+    return this.post<EvidenceDraft>('evidence/draft', { notes });
+  }
+
+  gaps() {
+    return this.get<Gap[]>('evidence/gaps');
   }
 }
+
+/** Extrai a mensagem de erro que o Nest devolve. */
+export const errMsg = (e: any, fb = 'Algo deu errado. Veja o terminal do backend.') =>
+  e?.status === 0 || e?.status === 504 ? 'A API não respondeu. O backend está rodando?' : e?.error?.message ?? fb;

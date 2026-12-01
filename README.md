@@ -1,7 +1,35 @@
 # searchFreela
 
-Painel open source que monitora **freelas**, **vagas remotas (PJ)** e **editais de fomento**, dá uma nota de
-compatibilidade com o seu perfil e projetos, e avisa quando aparece algo bom.
+Painel open source que monitora **freelas**, **vagas remotas (PJ)** e **editais de fomento** e, com agentes de IA,
+escolhe as batalhas ganháveis, escreve propostas com prova real do seu portfólio e acompanha cada uma até o contrato.
+O envio é sempre feito por você (as plataformas banem robôs).
+
+A doutrina está em [docs/ESTRATEGIA.md](docs/ESTRATEGIA.md).
+
+## Como o painel se organiza
+
+| Aba | Para quê |
+|---|---|
+| **Hoje** | Meta do dia, propostas prontas para revisar, fila de decisão (atalhos `J`/`K`/`A`/`X`), follow-ups e **Colar vaga** (Upwork e qualquer job fora do radar). |
+| **Pipeline** | Kanban Preparando → Enviada → Em conversa → Ganho/Perdido, funil de 30 dias por plataforma e variante, retrospectiva. |
+| **Explorar** | Tudo que foi coletado (freelas, vagas remotas, editais) com filtros. |
+| **Arsenal** | Provas de competência (portfólio honesto), lacunas do mercado, perfil e auditor de perfil por plataforma. |
+| **⚙ Fontes** | Saúde de cada coletor. |
+
+Clique em qualquer job para abrir o **dossiê**: análise do estrategista, duas propostas revisadas, **Copiar e abrir**,
+**Já enviei esta**, registro de respostas e gerador de follow-up.
+
+## Agentes
+
+| Agente | O que faz |
+|---|---|
+| Batedor | Abre a página do job e extrai texto completo e nº de propostas concorrentes. |
+| Estrategista | Avalia adequação e **chance de vitória**; nota final = média geométrica das duas; decide atacar ou ignorar. |
+| Redator | Escreve 2 variantes no formato e idioma da plataforma, citando só provas do Arsenal. |
+| Crítico | Pontua pela rubrica, remove experiência inventada e reescreve (até 2 rodadas). |
+| Sentinela | Follow-ups D+2/D+5 e resumo diário no Telegram. |
+| Entrevistador / Auditor | Transforma anotações em estudos de caso; gera perfil e serviços por plataforma. |
+| Retrospectiva | Lê o funil e sugere ajustes semanais. |
 
 - **Backend:** NestJS 11 + SQLite embutido do Node (`node:sqlite`) + coletores (fetch/cheerio, Playwright opcional)
 - **Frontend:** Angular 21 (standalone, signals, OnPush, zoneless) + Tailwind 3.4
@@ -47,7 +75,7 @@ npm run collect -- workana    # só uma fonte
 
 | Arquivo | Para quê |
 |---|---|
-| `config/profile.json` | Suas skills (fortes, médias, domínio), palavras negativas, preferências e os projetos que buscam editais. Depois de editar, clique em **Recalcular notas** na página Fontes. **O arquivo do repositório é o perfil do autor: troque pelo seu.** |
+| `config/profile.json` | Semente do perfil: skills, palavras negativas, preferências e projetos (que viram provas no Arsenal na primeira execução). Depois disso, edite pela aba **Arsenal → Perfil**; as edições ficam no banco. **O arquivo do repositório é o perfil do autor: troque pelo seu.** |
 | `config/sources.json` | Ligar/desligar fontes, trocar termos de busca e adicionar páginas de editais por seletor CSS (`generic`). |
 | `backend/.env` | Porta, agenda da coleta, chave da Anthropic, Telegram e nota mínima de alerta. |
 
@@ -64,10 +92,13 @@ Playwright. Para isso, rode uma vez `npx playwright install chromium` dentro de 
 ## Nota de compatibilidade
 
 1. **Palavras-chave (sempre):** 0 a 100, com os motivos visíveis em "detalhes" no card.
-2. **IA (opcional):** com `ANTHROPIC_API_KEY` no `backend/.env`, os itens novos com nota ≥ `LLM_MIN_KEYWORD_SCORE`
-   (até `LLM_MAX_PER_RUN` por coleta) recebem nota e resumo do Claude (`LLM_MODEL`, padrão `claude-opus-5-5`,
-   esforço baixo e fallback automático do servidor se o modelo recusar). Também há o botão **avaliar com IA** em cada card.
-   Isso gera custo na sua conta da Anthropic.
+   Em freelas, a concorrência pesa: mais de 25 propostas tira 10 pontos, mais de 50 tira 20, até 5 dá +5.
+2. **Triagem por IA (opcional):** com `ANTHROPIC_API_KEY`, os itens novos com nota ≥ `LLM_MIN_KEYWORD_SCORE`
+   (até `LLM_MAX_PER_RUN` por coleta) recebem nota e resumo de um modelo barato (`LLM_MODEL_TRIAGE`).
+3. **Estrategista (opcional):** ao atacar um job, a nota passa a ser adequação × chance de vitória (`LLM_MODEL_WRITER`).
+
+Classes: **A ≥ 70** (atacar), **B 50–69** (olhar), **C < 50** (ignorar), a mesma regra no backend, nos alertas e no painel.
+Os agentes geram custo na sua conta da Anthropic; o perfil e o Arsenal vão com cache de prompt para baratear.
 
 ## Alertas no Telegram
 
@@ -87,16 +118,25 @@ Sem Telegram configurado, os alertas aparecem só no log do backend.
 | GET | `/api/stats` · `/api/sources` | Contadores e saúde das fontes |
 | POST | `/api/collect?source=&wait=true` | Dispara coleta |
 | POST | `/api/rescore` | Recalcula notas após editar o perfil |
+| GET | `/api/items/:id/dossier` | Análise, propostas, eventos e estado do ataque |
+| POST | `/api/items/:id/attack?force=` | Roda batedor → estrategista → redator → crítico em segundo plano |
+| POST | `/api/items/import` | `{ url?, text?, title? }`: "Colar vaga" |
+| POST | `/api/items/:id/events` · `/api/items/:id/followup` | Registra resposta/ganho/perda · gera follow-up |
+| PATCH | `/api/proposals/:id` · POST `/api/proposals/:id/sent` | Edita rascunho · marca como enviada |
+| GET | `/api/funnel` · POST `/api/retro` · POST `/api/digest` | Funil 30d · retrospectiva · digest no Telegram |
+| GET/PUT | `/api/profile` · POST `/api/profile/audit` | Perfil editável · auditor por plataforma |
+| GET/POST/PATCH/DELETE | `/api/evidence` · POST `/api/evidence/draft` · GET `/api/evidence/gaps` | Arsenal, entrevistador, lacunas |
+| GET | `/api/portfolio.html?lang=en` | Portfólio público gerado do Arsenal |
 
 ## Testes
 
 ```bash
-npm test   # parsers de cada fonte, nota e banco
+npm test   # parsers, nota, banco, funil e pipeline de agentes (LLM simulado)
 ```
 
 ## Boa convivência com os sites
 
-Coleta a cada 3 h, pausa entre páginas, timeout de 20 s, sem login automatizado e sem contornar CAPTCHA.
+Coleta a cada 3 h (freelas a cada 20 min, só as páginas de listagem), pausa entre páginas, timeout de 20 s, sem login automatizado e sem contornar CAPTCHA.
 Os sites mudam o HTML de vez em quando: quando uma fonte ficar vermelha na página **Fontes**, o parser dela
 (`backend/src/collectors/parsers.ts`) precisa de ajuste.
 

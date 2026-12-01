@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
-import { KIND_LABEL, SourceInfo } from '../../domain/types';
+import { SourceInfo } from '../../domain/types';
+import { KIND_LABEL } from '../../domain/kinds';
+import { AppState } from '../../core/app-state';
 import { relative } from '../../shared/format';
 
 @Component({
@@ -12,7 +14,7 @@ import { relative } from '../../shared/format';
         <h1 class="text-2xl font-bold tracking-tight">Fontes monitoradas</h1>
         <p class="mt-1 text-sm text-sf-muted">
           Ligue, desligue ou troque termos de busca em <code class="text-sf-text">config/sources.json</code>.
-          Ajuste suas skills e projetos em <code class="text-sf-text">config/profile.json</code> e clique em "Recalcular notas".
+          Suas skills e provas ficam na aba Arsenal. Freelas são coletados a cada 20 min; o resto, a cada 3 h.
         </p>
       </div>
       <div class="flex gap-2">
@@ -71,6 +73,7 @@ import { relative } from '../../shared/format';
 })
 export class Sources implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly state = inject(AppState);
   protected readonly sources = signal<SourceInfo[]>([]);
   protected readonly busy = signal<string | null>(null);
   protected readonly msg = signal('');
@@ -89,10 +92,10 @@ export class Sources implements OnInit {
     this.busy.set(id ?? '*');
     this.msg.set('');
     this.api.collect(id).subscribe({
-      next: (r) => {
+      next: () => {
         this.busy.set(null);
-        this.msg.set(`Coleta concluída: ${r.newTotal} novos itens.`);
-        this.load();
+        this.msg.set('Coleta iniciada. O indicador no topo mostra o andamento; recarregue esta tabela ao terminar.');
+        this.state.refresh();
       },
       error: () => {
         this.busy.set(null);
@@ -103,9 +106,16 @@ export class Sources implements OnInit {
 
   rescore() {
     this.busy.set('rescore');
-    this.api.rescore().subscribe(() => {
-      this.busy.set(null);
-      this.msg.set('Notas recalculadas com o perfil atual.');
+    this.api.rescore().subscribe({
+      next: () => {
+        this.busy.set(null);
+        this.msg.set('Notas recalculadas com o perfil atual.');
+        this.state.bump();
+      },
+      error: () => {
+        this.busy.set(null);
+        this.msg.set('Falha ao recalcular. Veja o terminal do backend.');
+      },
     });
   }
 }

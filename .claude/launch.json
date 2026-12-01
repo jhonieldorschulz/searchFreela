@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--disable-warning=ExperimentalWarning", "-e", "const p=require('path');Object.assign(process.env,{PORT:'3081',DB_PATH:'data/preview.db',COLLECT_ON_START:'false',COLLECT_FREELA_CRON:'off',DIGEST_CRON:'off'});process.chdir('backend');require('child_process').execSync('npx tsc -p tsconfig.build.json',{stdio:'inherit',shell:true});require(p.resolve('dist/main.js'))"],
+      "port": 3081
+    },
+    {
+      "name": "web-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "process.chdir('frontend');require('child_process').spawn('npx',['ng','serve','--port','4281','--proxy-config','proxy.preview.json'],{stdio:'inherit',shell:true})"],
+      "port": 4281
+    }
+  ]
+}

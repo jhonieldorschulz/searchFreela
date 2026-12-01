@@ -1,5 +1,6 @@
 export type ItemKind = 'freela' | 'vaga' | 'edital';
-export type ItemStatus = 'novo' | 'interessa' | 'candidatado' | 'descartado';
+export type ItemStatus = 'novo' | 'interessa' | 'candidatado' | 'conversa' | 'ganho' | 'perdido' | 'descartado';
+export type Classe = 'A' | 'B' | 'C';
 
 export interface ApiResponse<T> {
   data: T | null;
@@ -30,6 +31,10 @@ export interface Item {
   scoreReasons: string[];
   llmScore?: number;
   llmSummary?: string;
+  alertedAt?: string;
+  bids?: number;
+  classe: Classe;
+  hasDraft?: boolean;
 }
 
 export interface KindStats {
@@ -39,6 +44,7 @@ export interface KindStats {
   interessa: number;
   candidatado: number;
   compativeis: number;
+  classeANovos: number;
 }
 
 export interface CollectSummary {
@@ -47,7 +53,40 @@ export interface CollectSummary {
   sources: { id: string; ok: boolean; found: number; newCount: number; error?: string }[];
   newTotal: number;
   llmEvaluated: number;
+  attacked?: number;
   alerted: number;
+}
+
+export interface Funnel {
+  days: number;
+  sentToday: number;
+  sent: number;
+  viewed: number;
+  replied: number;
+  interviews: number;
+  won: number;
+  drafts: number;
+  bySource: { source: string; sent: number; replied: number; won: number }[];
+  byVariant: { variant: string; sent: number; replied: number }[];
+}
+
+export interface FollowupDue {
+  itemId: string;
+  title: string;
+  url: string;
+  sourceName: string;
+  sentAt: string;
+  daysSinceSent: number;
+  followups: number;
+}
+
+export interface Retro {
+  diagnostico: string;
+  oQueFunciona: string[];
+  oQueNaoFunciona: string[];
+  ajustes: string[];
+  metaProximaSemana: string;
+  at: string;
 }
 
 export interface Stats {
@@ -55,6 +94,9 @@ export interface Stats {
   running: boolean;
   lastRun: CollectSummary | null;
   llmEnabled: boolean;
+  funnel: Funnel;
+  dailyGoal: number;
+  followupsDue: number;
 }
 
 export interface SourceInfo {
@@ -79,7 +121,7 @@ export interface SourceInfo {
 export interface ItemFilters {
   kind?: ItemKind | '';
   source?: string;
-  status?: ItemStatus | 'ativos' | '';
+  status?: ItemStatus | 'ativos' | '' | string;
   q?: string;
   minScore?: number;
   sort?: 'score' | 'recent' | 'deadline';
@@ -87,13 +129,118 @@ export interface ItemFilters {
   pageSize?: number;
 }
 
-export const KIND_LABEL: Record<ItemKind, string> = { vaga: 'Vagas remotas', edital: 'Editais', freela: 'Jobs freelance' };
-export const KIND_ROUTE: Record<ItemKind, string> = { vaga: 'vagas', edital: 'editais', freela: 'freelas' };
-export const STATUS_LABEL: Record<ItemStatus, string> = {
-  novo: 'Novo',
-  interessa: 'Interessa',
-  candidatado: 'Candidatado',
-  descartado: 'Descartado',
-};
+// ---------- agentes ----------
+export type AttackStage = 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro';
+export interface AttackState {
+  stage: AttackStage;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+}
 
-export const effectiveScore = (i: Item) => i.llmScore ?? i.score;
+export interface Strategy {
+  resumo: string;
+  dorDoCliente: string;
+  requisitosOcultos: string[];
+  riscos: string[];
+  sinaisDoCliente: string;
+  propostasConcorrentes: number | null;
+  adequacao: number;
+  chanceVitoria: number;
+  decisao: 'atacar' | 'ignorar';
+  motivo: string;
+  angulo: string;
+  evidenciasRelevantes: number[];
+  perguntasInteligentes: string[];
+  precoSugerido: string;
+  prazoSugerido: string;
+}
+
+export interface Proposal {
+  id: number;
+  itemId: string;
+  variant: string;
+  approach?: string;
+  text: string;
+  price?: string;
+  timeline?: string;
+  critique?: { nota: number; problemas: string[]; pontosFortes: string[] };
+  critiqueScore?: number;
+  status: 'rascunho' | 'enviada' | 'descartada';
+  createdAt: string;
+  sentAt?: string;
+}
+
+export type EventType = 'enviada' | 'visualizada' | 'respondida' | 'entrevista' | 'ganho' | 'perdido' | 'followup' | 'nota';
+export interface ItemEvent {
+  id: number;
+  itemId: string;
+  type: EventType;
+  note?: string;
+  at: string;
+}
+
+export interface Evidence {
+  id: number;
+  title: string;
+  type: 'projeto' | 'experiencia' | 'aula' | 'pesquisa' | 'repo';
+  problem?: string;
+  solution?: string;
+  result?: string;
+  stack: string[];
+  links: string[];
+  client?: string;
+  summaryEn?: string;
+  public: boolean;
+  updatedAt?: string;
+}
+
+export interface EvidenceDraft {
+  titulo: string;
+  tipo: Evidence['type'];
+  problema: string;
+  solucao: string;
+  resultado: string;
+  stack: string[];
+  resumoEn: string;
+  perguntas: string[];
+}
+
+export interface Dossier {
+  item: Item;
+  analysis: Strategy | null;
+  analyzedAt: string | null;
+  bids: number | null;
+  enrichedAt: string | null;
+  proposals: Proposal[];
+  events: ItemEvent[];
+  attack: AttackState | null;
+  evidence: Evidence[];
+}
+
+export interface Profile {
+  nome: string;
+  empresa?: string;
+  resumo: string;
+  posicionamento?: string;
+  skills: { fortes: string[]; medias: string[]; dominio: string[] };
+  palavrasNegativas: string[];
+  preferencias: { contrato: string[]; remoto: boolean; valorMinimoHoraBRL?: number };
+  links?: { label: string; url: string }[];
+  metaDiaria?: number;
+}
+
+export interface ProfileAudit {
+  titulo: string;
+  bio: string;
+  skills: string[];
+  servicos: string[];
+  dicas: string[];
+  at?: string;
+}
+
+export interface Gap {
+  tag: string;
+  count: number;
+  status: 'provado' | 'sem-prova' | 'fora';
+}

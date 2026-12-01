@@ -1,35 +1,71 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AppState } from './core/app-state';
+import { ItemDrawer } from './shared/item-drawer';
+import { relative } from './shared/format';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ItemDrawer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header class="sticky top-0 z-10 border-b border-sf-border bg-sf-bg/90 backdrop-blur">
-      <div class="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
+    <header class="sticky top-0 z-20 border-b border-sf-border bg-sf-bg/90 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center gap-5 px-4 py-3">
         <a routerLink="/" class="flex items-center gap-2 font-semibold tracking-tight">
           <span class="grid h-7 w-7 place-items-center rounded-md bg-sf-accent text-sm font-bold text-sf-bg">sF</span>
-          searchFreela
+          <span class="hidden sm:inline">searchFreela</span>
         </a>
-        <nav class="flex flex-wrap gap-1 text-sm">
-          <a routerLink="/" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="!bg-sf-raised !text-sf-text"
-             class="rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">Painel</a>
-          <a routerLink="/vagas" routerLinkActive="!bg-sf-raised !text-sf-text"
-             class="rounded-md px-3 py-1.5 text-sf-vaga/80 hover:text-sf-vaga">Vagas remotas</a>
-          <a routerLink="/editais" routerLinkActive="!bg-sf-raised !text-sf-text"
-             class="rounded-md px-3 py-1.5 text-sf-edital/80 hover:text-sf-edital">Editais</a>
-          <a routerLink="/freelas" routerLinkActive="!bg-sf-raised !text-sf-text"
-             class="rounded-md px-3 py-1.5 text-sf-freela/80 hover:text-sf-freela">Jobs freelance</a>
-          <a routerLink="/fontes" routerLinkActive="!bg-sf-raised !text-sf-text"
-             class="rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">Fontes</a>
+        <nav class="flex gap-1 text-sm">
+          @for (l of links; track l.path) {
+            <a [routerLink]="l.path" [routerLinkActiveOptions]="{ exact: l.path === '/' }" routerLinkActive="!bg-sf-raised !text-sf-text"
+               class="relative rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">
+              {{ l.label }}
+              @if (l.path === '/' && badge()) {
+                <span class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-sf-accent px-1 text-[10px] font-bold text-sf-bg">{{ badge() }}</span>
+              }
+            </a>
+          }
         </nav>
-        <span class="ml-auto hidden text-xs text-sf-muted sm:block">Huppers Soluções Inteligentes</span>
+
+        <!-- Indicador único de coleta -->
+        <div class="ml-auto flex items-center gap-3 text-xs text-sf-muted">
+          @if (state.apiDown()) {
+            <span class="text-red-300">● API fora do ar</span>
+          } @else if (state.running()) {
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 animate-pulse rounded-full bg-sf-accent"></span>Coletando…</span>
+          } @else {
+            <button type="button" class="hidden items-center gap-1.5 hover:text-sf-text md:flex" title="Coletar agora" (click)="state.collect()">
+              <span [class]="failed() ? 'text-amber-300' : 'text-sf-accent'">●</span>
+              {{ lastRun() ? 'coletado ' + lastRun() : 'nunca coletado' }}@if (failed()) { · {{ failed() }} fonte(s) com erro }
+              <span class="text-sf-text">↻</span>
+            </button>
+          }
+          <a routerLink="/fontes" routerLinkActive="!text-sf-text" title="Fontes monitoradas" class="rounded-md p-1 text-base hover:text-sf-text">⚙</a>
+        </div>
       </div>
     </header>
     <main class="mx-auto max-w-6xl px-4 py-6">
       <router-outlet />
     </main>
+    <sf-item-drawer />
   `,
 })
-export class App {}
+export class App implements OnInit {
+  protected readonly state = inject(AppState);
+  protected readonly links = [
+    { path: '/', label: 'Hoje' },
+    { path: '/pipeline', label: 'Pipeline' },
+    { path: '/explorar', label: 'Explorar' },
+    { path: '/arsenal', label: 'Arsenal' },
+  ];
+  protected readonly lastRun = computed(() => relative(this.state.stats()?.lastRun?.finishedAt));
+  protected readonly failed = computed(() => this.state.stats()?.lastRun?.sources.filter((s) => !s.ok).length ?? 0);
+  protected readonly badge = computed(() => {
+    const s = this.state.stats();
+    return s ? (s.funnel?.drafts ?? 0) + (s.followupsDue ?? 0) : 0;
+  });
+
+  ngOnInit() {
+    this.state.refresh();
+  }
+}

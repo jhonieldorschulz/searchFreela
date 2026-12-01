@@ -40,3 +40,21 @@ integrações ERP/e-commerce, GIS, Angular/Ionic, sistemas de potência / smart 
 - Passo 3 ✓ 14 fontes ativas + 4 genéricas a calibrar; Upwork desativado
 - Passo 4 ✓ nota por palavras-chave, avaliação opcional com Claude e alertas no Telegram
 - Próximo: rodar no PC, conferir quais fontes coletam de verdade e ajustar parsers/seletores que falharem.
+
+## Passo 5 — Máquina de propostas (01/12/2026)
+
+Feito:
+- Interface reorganizada por tarefa: Hoje · Pipeline · Explorar · Arsenal · ⚙ Fontes, painel lateral com dossiê, atalhos de teclado,
+  indicador único de coleta, classes A/B/C unificadas.
+- Agentes: batedor, estrategista (adequação × chance), redator (2 variantes por plataforma), crítico, sentinela, entrevistador,
+  auditor de perfil, retrospectiva. Envio sempre humano ("Copiar e abrir" + "Já enviei esta").
+- Banco com migrações versionadas; tabelas de inteligência, propostas, eventos, arsenal e chave-valor.
+- Coleta rápida de freelas (20 min), ataque automático da classe A, digest diário, penalidade por concorrência.
+- Doutrina em `docs/ESTRATEGIA.md`.
+
+Próximos:
+- Cadastrar o Arsenal real (provas completas com resultado e link) e publicar o portfólio.
+- Instalar o Chromium do Playwright (`npx playwright install chromium` em `backend/`): sem ele o Workana responde 403 e não coleta.
+- Validar os agentes com chave da Anthropic em 3 jobs reais (Workana, 99Freelas, Upwork via Colar vaga).
+- Detectar job encerrado/contratado na página (Sentinela) e respostas por e-mail das plataformas.
+
