@@ -11,7 +11,7 @@
     "start": "node --disable-warning=ExperimentalWarning dist/main.js",
     "dev": "tsc -p tsconfig.build.json && node --disable-warning=ExperimentalWarning --watch dist/main.js",
     "collect": "tsc -p tsconfig.build.json && node --disable-warning=ExperimentalWarning dist/cli/collect.js",
-    "test": "jest"
+    "test": "jest --runInBand"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -23,6 +23,7 @@
     "fast-xml-parser": "^5.2.5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "searchfreela": "file:..",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {

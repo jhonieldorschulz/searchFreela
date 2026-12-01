@@ -1,12 +1,14 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { CollectService } from '../collectors/collect.service';
-import { ItemKind, ItemStatus, ok } from '../common/types';
+import { ITEM_STATUSES, ItemKind, ItemStatus, ok } from '../common/types';
 import { DatabaseService } from '../db/database.service';
 import { LlmScorerService } from '../scoring/llm-scorer.service';
-import { loadProfile } from '../scoring/profile';
+import { ProfileService } from '../scoring/profile.service';
+import { WorkRepo } from '../db/work.repo';
+import { env } from '../common/config';
 
 const KINDS: ItemKind[] = ['freela', 'vaga', 'edital'];
-const STATUSES: ItemStatus[] = ['novo', 'interessa', 'candidatado', 'descartado'];
+const STATUSES = ITEM_STATUSES;
 
 @Controller('api')
 export class ItemsController {
@@ -14,6 +16,8 @@ export class ItemsController {
     private readonly db: DatabaseService,
     private readonly collect: CollectService,
     private readonly llm: LlmScorerService,
+    private readonly profiles: ProfileService,
+    private readonly repo: WorkRepo,
   ) {}
 
   @Get('items')
@@ -30,7 +34,11 @@ export class ItemsController {
     const res = this.db.query({
       kind: KINDS.includes(kind as ItemKind) ? (kind as ItemKind) : undefined,
       source: source || undefined,
-      status: status === 'ativos' ? 'ativos' : STATUSES.includes(status as ItemStatus) ? (status as ItemStatus) : undefined,
+      status: status === 'ativos'
+        ? 'ativos'
+        : status?.includes(',')
+          ? (status.split(',').filter((s) => STATUSES.includes(s as ItemStatus)) as ItemStatus[])
+          : STATUSES.includes(status as ItemStatus) ? (status as ItemStatus) : undefined,
       q: q?.trim() || undefined,
       minScore: minScore ? Number(minScore) : undefined,
       sort: sort === 'recent' || sort === 'deadline' ? sort : 'score',
@@ -50,8 +58,14 @@ export class ItemsController {
   @Patch('items/:id')
   update(@Param('id') id: string, @Body() body: { status?: ItemStatus; notes?: string }) {
     if (body.status && !STATUSES.includes(body.status)) throw new BadRequestException('Status inválido');
-    const it = this.db.updateUser(id, { status: body.status, notes: body.notes });
-    if (!it) throw new NotFoundException('Item não encontrado');
+    const before = this.db.get(id);
+    if (!before) throw new NotFoundException('Item não encontrado');
+    const it = this.db.updateUser(id, { status: body.status, notes: body.notes })!;
+    // mover no funil também registra o fato (alimenta métricas e a retrospectiva)
+    const ev = { conversa: 'respondida', ganho: 'ganho', perdido: 'perdido' } as const;
+    if (body.status && body.status !== before.status && body.status in ev) {
+      this.repo.addEvent(id, ev[body.status as keyof typeof ev]);
+    }
     return ok(it);
   }
 
@@ -60,7 +74,7 @@ export class ItemsController {
     const it = this.db.get(id);
     if (!it) throw new NotFoundException('Item não encontrado');
     if (!this.llm.enabled) throw new BadRequestException('Defina ANTHROPIC_API_KEY no backend/.env para usar a avaliação por IA.');
-    const ev = await this.llm.evaluate(it, loadProfile());
+    const ev = await this.llm.evaluate(it, this.profiles.get());
     if (!ev) throw new BadRequestException('Não foi possível avaliar agora. Veja o log do backend.');
     const extra = [ev.valor && `Valor: ${ev.valor}`, ev.prazo && `Prazo: ${ev.prazo}`].filter(Boolean).join(' · ');
     this.db.setLlm(id, ev.nota, extra ? `${ev.resumo}\n${extra}` : ev.resumo);
@@ -74,6 +88,9 @@ export class ItemsController {
       running: this.collect.isRunning,
       lastRun: this.collect.lastSummary ?? this.lastRunFromDb(),
       llmEnabled: this.llm.enabled,
+      funnel: this.repo.funnel(30),
+      dailyGoal: this.profiles.get().metaDiaria ?? Number(env('DAILY_GOAL', '5')),
+      followupsDue: this.repo.followupsDue().length,
     });
   }
 
@@ -88,6 +105,7 @@ export class ItemsController {
       sources: runs.map((r) => ({ id: r.source, ok: r.ok, found: r.found, newCount: r.newCount, error: r.error })),
       newTotal: runs.reduce((a, r) => a + (r.newCount ?? 0), 0),
       llmEvaluated: 0,
+      attacked: 0,
       alerted: 0,
     };
   }

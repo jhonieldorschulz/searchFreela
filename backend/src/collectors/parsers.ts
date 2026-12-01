@@ -69,6 +69,7 @@ export function parseFreelancerCom(json: any): RawItem[] {
     contract: p.type === 'hourly' ? 'Por hora' : 'Preço fixo',
     tags: (p.jobs ?? []).map((j: any) => j.name),
     publishedAt: p.time_submitted ? new Date(p.time_submitted * 1000).toISOString() : undefined,
+    bids: typeof p.bid_stats?.bid_count === 'number' ? p.bid_stats.bid_count : undefined,
   }));
 }
 

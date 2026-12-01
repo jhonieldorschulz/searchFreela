@@ -1,5 +1,10 @@
 export type ItemKind = 'freela' | 'vaga' | 'edital';
-export type ItemStatus = 'novo' | 'interessa' | 'candidatado' | 'descartado';
+/**
+ * Etapas do funil: novo (triagem) → interessa (atacar/proposta) → candidatado (enviada)
+ * → conversa → ganho | perdido. "descartado" sai do funil.
+ */
+export type ItemStatus = 'novo' | 'interessa' | 'candidatado' | 'conversa' | 'ganho' | 'perdido' | 'descartado';
+export const ITEM_STATUSES: ItemStatus[] = ['novo', 'interessa', 'candidatado', 'conversa', 'ganho', 'perdido', 'descartado'];
 
 /** Item normalizado que todo coletor devolve. */
 export interface RawItem {
@@ -14,6 +19,8 @@ export interface RawItem {
   tags?: string[];
   publishedAt?: string; // ISO
   deadline?: string; // ISO
+  /** Nº de propostas já enviadas por concorrentes, quando a fonte informa. */
+  bids?: number;
 }
 
 export interface Item extends RawItem {
@@ -31,6 +38,10 @@ export interface Item extends RawItem {
   llmScore?: number;
   llmSummary?: string;
   alertedAt?: string;
+  /** Classe de ataque derivada da nota efetiva (ver scoring/classes.ts). */
+  classe: 'A' | 'B' | 'C';
+  /** Item tem proposta em rascunho pronta para revisão. */
+  hasDraft?: boolean;
 }
 
 export interface ApiResponse<T> {

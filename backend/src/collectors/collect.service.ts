@@ -6,7 +6,10 @@ import { env } from '../common/config';
 import { DatabaseService } from '../db/database.service';
 import { keywordScore } from '../scoring/keyword-scorer';
 import { LlmScorerService } from '../scoring/llm-scorer.service';
-import { loadProfile } from '../scoring/profile';
+import { ProfileService } from '../scoring/profile.service';
+import { AgentsService } from '../agents/agents.service';
+import { WorkRepo } from '../db/work.repo';
+import { ItemKind } from '../common/types';
 import { Collector } from './collector';
 import { buildCollectors } from './registry';
 
@@ -16,6 +19,7 @@ export interface CollectSummary {
   sources: { id: string; ok: boolean; found: number; newCount: number; error?: string }[];
   newTotal: number;
   llmEvaluated: number;
+  attacked: number;
   alerted: number;
 }
 
@@ -31,6 +35,9 @@ export class CollectService implements OnApplicationBootstrap {
     private readonly llm: LlmScorerService,
     private readonly alerts: AlertService,
     private readonly scheduler: SchedulerRegistry,
+    private readonly profiles: ProfileService,
+    private readonly agents: AgentsService,
+    private readonly repo: WorkRepo,
   ) {}
 
   onApplicationBootstrap() {
@@ -38,6 +45,18 @@ export class CollectService implements OnApplicationBootstrap {
     const job = CronJob.from({ cronTime: expr, onTick: () => void this.run().catch(() => undefined), start: true });
     this.scheduler.addCronJob('collect', job as any);
     this.log.log(`Coleta agendada: "${expr}"`);
+    // "A velocidade é a essência da guerra": freelas são checados com muito mais frequência
+    const fast = env('COLLECT_FREELA_CRON', '*/20 * * * *');
+    if (fast !== 'off') {
+      const fj = CronJob.from({ cronTime: fast, onTick: () => void this.run(undefined, 'freela').catch(() => undefined), start: true });
+      this.scheduler.addCronJob('collect-freela', fj as any);
+      this.log.log(`Coleta rápida de freelas: "${fast}"`);
+    }
+    const digest = env('DIGEST_CRON', '0 8 * * *');
+    if (digest !== 'off') {
+      const dj = CronJob.from({ cronTime: digest, onTick: () => void this.digest().catch(() => undefined), start: true });
+      this.scheduler.addCronJob('digest', dj as any);
+    }
     if (env('COLLECT_ON_START', 'true') === 'true') setTimeout(() => void this.run().catch(() => undefined), 2000);
   }
 
@@ -46,16 +65,16 @@ export class CollectService implements OnApplicationBootstrap {
   }
 
   /** Executa a coleta (todas as fontes ativas ou só uma). Chamadas concorrentes reaproveitam a execução em curso. */
-  run(only?: string): Promise<CollectSummary> {
+  run(only?: string, kind?: ItemKind): Promise<CollectSummary> {
     if (this.running) return this.running;
-    this.running = this.doRun(only).finally(() => (this.running = null));
+    this.running = this.doRun(only, kind).finally(() => (this.running = null));
     return this.running;
   }
 
-  private async doRun(only?: string): Promise<CollectSummary> {
+  private async doRun(only?: string, kind?: ItemKind): Promise<CollectSummary> {
     const startedAt = new Date().toISOString();
-    const profile = loadProfile();
-    const targets = this.collectors.filter((c) => (only ? c.id === only : c.enabled));
+    const profile = this.profiles.get();
+    const targets = this.collectors.filter((c) => (only ? c.id === only : c.enabled && (!kind || c.kind === kind)));
     const sources: CollectSummary['sources'] = [];
     const newIds: string[] = [];
 
@@ -99,6 +118,15 @@ export class CollectService implements OnApplicationBootstrap {
       }
     }
 
+    // Passo 5: agentes preparam proposta para os melhores freelas novos
+    let attacked = 0;
+    try {
+      const best = this.db.getMany(newIds).sort((a, b) => (b.llmScore ?? b.score) - (a.llmScore ?? a.score));
+      attacked = await this.agents.autoAttack(best);
+    } catch (e) {
+      this.log.warn(`Ataque automático falhou: ${(e as Error).message}`);
+    }
+
     // Passo 4b: alertas
     const toAlert = this.db
       .getMany(newIds)
@@ -108,7 +136,7 @@ export class CollectService implements OnApplicationBootstrap {
     if (sent) toAlert.forEach((i) => this.db.markAlerted(i.id));
 
     const summary: CollectSummary = {
-      startedAt, finishedAt: new Date().toISOString(), sources, newTotal: newIds.length, llmEvaluated,
+      startedAt, finishedAt: new Date().toISOString(), sources, newTotal: newIds.length, llmEvaluated, attacked,
       alerted: sent ? toAlert.length : 0,
     };
     this.lastSummary = summary;
@@ -117,12 +145,31 @@ export class CollectService implements OnApplicationBootstrap {
 
   /** Recalcula a nota por palavras-chave de todos os itens (útil depois de editar config/profile.json). */
   rescoreAll(): number {
-    const profile = loadProfile();
+    const profile = this.profiles.get();
     const ids = this.db.allIds();
     for (const it of this.db.getMany(ids)) {
       const s = keywordScore(it, profile);
       this.db.setScore(it.id, s.score, s.reasons);
     }
     return ids.length;
+  }
+
+  /** Sentinela: resumo diário no Telegram com o que exige ação hoje. */
+  async digest(): Promise<string> {
+    const funnel = this.repo.funnel(30);
+    const due = this.repo.followupsDue();
+    const ready = this.db.query({ status: ['novo', 'interessa'], kind: 'freela', pageSize: 50 }).items.filter((i) => i.hasDraft);
+    const fresh = this.db.query({ status: 'novo', kind: 'freela', minScore: 70, sort: 'recent', pageSize: 10 }).items;
+    const meta = this.profiles.get().metaDiaria ?? Number(env('DAILY_GOAL', '5'));
+    const lines = [
+      `☀ searchFreela — plano do dia`,
+      `Meta: ${meta} propostas · 30d: ${funnel.sent} enviadas, ${funnel.replied} respostas, ${funnel.won} ganhos`,
+    ];
+    if (ready.length) lines.push('', `✍ ${ready.length} proposta(s) prontas para revisar:`, ...ready.slice(0, 8).map((i) => `• [${i.classe}] ${i.title}\n${i.url}`));
+    if (fresh.length) lines.push('', `⚔ ${fresh.length} job(s) classe A esperando decisão:`, ...fresh.slice(0, 5).map((i) => `• ${i.title} — ${i.sourceName}`));
+    if (due.length) lines.push('', `⏰ Follow-up devido (${due.length}):`, ...due.slice(0, 8).map((f) => `• ${f.title} (${f.daysSinceSent}d sem resposta)\n${f.url}`));
+    const text = lines.join('\n');
+    await this.alerts.sendText(text);
+    return text;
   }
 }
