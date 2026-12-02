@@ -5,7 +5,7 @@ import type { Critique, Strategy } from './schemas';
  * Grafo de ataque a um job (LangGraph):
  *
  *   START → batedor (+ grafo de conhecimento) → estrategista ─┬─(ignorar e não forçado)→ END
- *                                   └→ redator → crítico ─┬─(alguma variante abaixo da régua e rodadas < máx)→ crítico
+ *                                   └→ redator → crítico ─┬─(abaixo da régua, ou afirmação sem prova no Arsenal)→ crítico
  *                                                         └→ salvar → END
  *
  * Cada nó é uma função pura sobre o estado; as dependências (LLM, banco, rede) entram por AttackDeps,
@@ -21,6 +21,10 @@ export interface Draft {
   critique?: Pick<Critique, 'nota' | 'problemas' | 'pontosFortes'>;
   /** Problemas detectados por código (contato, links), somados à crítica do modelo. */
   guardIssues?: string[];
+  /** Afirmações de experiência cuja citação não existe no perfil/arsenal (conferido por código). */
+  unsupported?: string[];
+  /** Afirmações que o crítico provou com citação real (não são removidas depois). */
+  verified?: string[];
 }
 
 export const AttackState = Annotation.Root({
@@ -50,7 +54,16 @@ export interface AttackDeps {
   maxRounds: number;
 }
 
-export const needsRevision = (d: Draft, minScore: number) => (d.critique?.nota ?? 0) < minScore || !!d.guardIssues?.length;
+export const needsRevision = (d: Draft, minScore: number) =>
+  (d.critique?.nota ?? 0) < minScore || !!d.guardIssues?.length || !!d.unsupported?.length;
+
+/**
+ * Mais uma rodada? Até maxRounds pela régua de qualidade; afirmação sem prova ganha UMA rodada extra,
+ * porque inventar experiência é o único erro que não se aceita mesmo com a cota apertada.
+ */
+export const anotherRound = (drafts: Draft[], rounds: number, deps: Pick<AttackDeps, 'minScore' | 'maxRounds'>) =>
+  (rounds < deps.maxRounds && drafts.some((d) => needsRevision(d, deps.minScore))) ||
+  (rounds < deps.maxRounds + 1 && drafts.some((d) => d.unsupported?.length));
 
 export function buildAttackGraph(deps: AttackDeps) {
   return new StateGraph(AttackState)
@@ -84,8 +97,7 @@ export function buildAttackGraph(deps: AttackDeps) {
     .addEdge('redator', 'critico')
     .addConditionalEdges(
       'critico',
-      (s: AttackStateT) =>
-        s.critiqueRounds < deps.maxRounds && s.drafts.some((d) => needsRevision(d, deps.minScore)) ? 'critico' : 'salvar',
+      (s: AttackStateT) => (anotherRound(s.drafts, s.critiqueRounds, deps) ? 'critico' : 'salvar'),
       { critico: 'critico', salvar: 'salvar' },
     )
     .addEdge('salvar', END)

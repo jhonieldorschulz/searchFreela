@@ -43,6 +43,22 @@ export function platformFormat(item: Item): PlatformFormat {
 }
 
 /** Dossiê estável (perfil + arsenal), reaproveitado por cache em todas as chamadas dos agentes. */
+/**
+ * Preferências em texto explícito. No teste real, o modelo leu "valorMinimoHoraBRL: 100" como US$ 100/h
+ * e propôs o triplo do teto do cliente no Upwork. Moeda e conversão vão escritas por extenso.
+ */
+export function describePrefs(p: FullProfile['preferencias']) {
+  const rate = Number(process.env.USD_BRL ?? 5.5);
+  const min = p?.valorMinimoHoraBRL;
+  return {
+    ...p,
+    valorMinimoHoraBRL: undefined,
+    valor_minimo_hora: min
+      ? `R$ ${min}/h em reais (≈ US$ ${Math.round(min / rate)}/h; NÃO é US$ ${min}/h). Em plataformas em dólar, use a faixa do cliente.`
+      : undefined,
+  };
+}
+
 export function buildDossier(profile: FullProfile, evidence: Evidence[]): string {
   const ev = evidence.map((e) => ({
     id: e.id, titulo: e.title, tipo: e.type, problema: e.problem, solucao: e.solution, resultado: e.result,
@@ -53,7 +69,7 @@ export function buildDossier(profile: FullProfile, evidence: Evidence[]): string
     JSON.stringify(
       {
         nome: profile.nome, resumo: profile.resumo, posicionamento: profile.posicionamento, skills: profile.skills,
-        preferencias: profile.preferencias, links: profile.links,
+        preferencias: describePrefs(profile.preferencias), links: profile.links,
       },
       null,
       1,

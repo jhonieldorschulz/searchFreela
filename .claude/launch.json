@@ -4,7 +4,7 @@
     {
       "name": "api-preview",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["--disable-warning=ExperimentalWarning", "-e", "const p=require('path');Object.assign(process.env,{PORT:'3081',DB_PATH:'data/preview.db',COLLECT_ON_START:'false',COLLECT_FREELA_CRON:'off',DIGEST_CRON:'off'});process.chdir('backend');require('child_process').execSync('npx tsc -p tsconfig.build.json',{stdio:'inherit',shell:true});require(p.resolve('dist/main.js'))"],
+      "runtimeArgs": ["--disable-warning=ExperimentalWarning", "-e", "const p=require('path');Object.assign(process.env,{PORT:'3081',DB_PATH:'data/preview.db',COLLECT_ON_START:'false',COLLECT_FREELA_CRON:'off',DIGEST_CRON:'off',LLM_MAX_PER_RUN:'0',AUTO_ATTACK_MAX:'0'});process.chdir('backend');require('child_process').execSync('npx tsc -p tsconfig.build.json',{stdio:'inherit',shell:true});require(p.resolve('dist/main.js'))"],
       "port": 3081
     },
     {

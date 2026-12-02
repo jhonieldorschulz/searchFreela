@@ -19,6 +19,7 @@ O searchFreela usa os mesmos blocos dos projetos da pós de Engenharia de IA Apl
 | Algoritmo de grafo: detecção de comunidades | idem, `niches()` | propagação de rótulos ponderada |
 | GraphRAG | idem, `relevantEvidence()` + `agents.service.ts` (`graphHints`) | provas por skill direta ou vizinha, injetadas no estrategista |
 | Ontologia/vocabulário do grafo | `backend/src/graph/skills.ts` | apelidos → skill canônica |
+| Checagem de fatos: "o modelo cita, o código confere" | `backend/src/agents/claims.ts` | `quoteExists`, `unlistedClaims`, `stripClaims` |
 | Visualização de grafo (layout de forças) | `frontend/src/app/features/terrain/terrain.ts` | repulsão + molas + gravidade, sem biblioteca |
 
 ## Visão geral
@@ -160,8 +161,12 @@ Modelos gratuitos variam muito. A resposta passa por três redes de segurança:
 ### Fallback entre modelos (OpenRouter)
 
 `OPENROUTER_MODELS_WRITER` aceita uma lista. Ela vai no campo `models` da requisição, e o próprio OpenRouter tenta
-o próximo modelo quando o anterior dá erro, limite ou está fora do ar. O padrão `openrouter/free` já é um roteador
-que escolhe um modelo gratuito compatível com saída estruturada.
+o próximo modelo quando o anterior dá erro, limite ou está fora do ar. Se todos estiverem no limite do provedor
+(429 "rate-limited upstream", comum nos gratuitos) ou o modelo devolver vazio por gastar os tokens raciocinando,
+o provider espera e tenta de novo começando pelo próximo da lista, com menos raciocínio (`LLM_TRANSIENT_RETRIES`).
+
+No teste real de 02/12/2026, o roteador `openrouter/free` sorteou um modelo de 1,7B que devolveu resposta vazia.
+Por isso o padrão agora é uma lista fixa: Nemotron 3 Ultra 550B, Gemma 4 31B e Nemotron 3.5 Super.
 
 O catálogo de modelos gratuitos muda toda semana. Para ver os atuais com saída estruturada:
 
@@ -180,6 +185,26 @@ curl.exe -s https://openrouter.ai/api/v1/models | node -e "let d='';process.stdi
 Privacidade: provedores gratuitos podem registrar prompts. Use `OPENROUTER_DATA_COLLECTION=deny` para evitá-los
 (menos modelos gratuitos ficam disponíveis) ou Ollama para nada sair da máquina. O dossiê enviado contém seu perfil e
 o Arsenal, nunca senhas ou chaves.
+
+## Checagem de fatos: o modelo cita, o código confere (`backend/src/agents/claims.ts`)
+
+No primeiro ataque real (02/12/2026, Nemotron 3 Ultra gratuito), a proposta dizia "já fiz esse trio exato
+(CRM + DeepSeek + Asaas)" e atribuía "fluxo de cobrança" ao GB Tracker, que é um SaaS de acompanhamento de atletas.
+O crítico, um modelo do mesmo porte, deu nota 94. Pedir "não invente" no prompt não basta. A defesa agora tem camadas:
+
+1. **Crítico com citação obrigatória:** para cada afirmação de experiência, o crítico copia em `fonte` o trecho do
+   perfil/Arsenal que a prova. O código (`quoteExists`) confere se o trecho existe mesmo (com tolerância a acento e
+   pontuação). Citação inventada ou paráfrase = afirmação sem prova.
+2. **Rede de segurança sem LLM:** toda frase com marca de experiência passada ("já fiz", "implementei", "I've built",
+   "what I use daily"…) que o crítico nem listou precisa coincidir com uma afirmação verificada ou ter quase todas
+   as palavras no corpus (`unlistedClaims`). No teste do Upwork, o crítico deixou passar "I've already built the
+   hard parts… in real products"; a rede pegou.
+3. **Rodada extra:** afirmação sem prova força mais uma revisão, mesmo com a cota apertada (`anotherRound`).
+4. **Corte final:** a última versão revisada não passa pelo crítico; antes de salvar, o código remove a oração que
+   ainda contém afirmação sem prova (`stripClaims`, tolerante a reescrita) e tira referências internas como "(id 3)".
+
+O padrão vale para qualquer agente: **o modelo extrai, o código decide**. Quanto mais rasa a prova no Arsenal, mais o
+modelo inventa; preencher bem o Arsenal (problema, solução, resultado) é o que deixa as propostas fortes e honestas.
 
 ## Defesa contra prompt injection (`backend/src/security/guards.ts`)
 

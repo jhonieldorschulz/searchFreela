@@ -75,8 +75,26 @@ Próximos:
 - Copiloto: agente ReAct escrito em LangGraph, com memória por conversa e limite de passos.
 - 8 ferramentas LangChain compartilhadas entre o copiloto e o servidor MCP (stdio; `.mcp.json` na raiz).
 
+## Passo 8 — Teste real com modelos gratuitos (02/12/2026)
+
+3 ataques reais (99Freelas, Workana via "Colar vaga", Upwork via "Colar vaga") + copiloto, só com modelos `:free`.
+
+- **Estratégia:** acertou nos 3. Todos "ignorar", com motivos corretos: 73 propostas e orçamento de R$ 50;
+  USD 50-100 para sistema enterprise com cliente sem pagamento verificado e risco de LGPD; 50+ propostas em 23 min
+  e cliente com US$ 100 gastos.
+- **Português:** bom. Texto direto, plano em etapas, perguntas técnicas pertinentes.
+- **Problema grave achado:** invenção de experiência (ex.: "já fiz esse trio exato"), com o crítico aprovando.
+  Corrigido com a checagem de fatos por citação (`claims.ts`, ver ARQUITETURA.md).
+- **Outros ajustes:** `openrouter/free` sorteou um modelo de 1,7B (resposta vazia) → lista fixa de modelos +
+  nova tentativa com espera em 429 do provedor; preço da proposta amarrado ao da análise; ids internos removidos;
+  o mínimo de R$ 100/h era lido como US$ 100/h no Upwork → o dossiê agora escreve moeda e conversão por extenso.
+- **Copiloto:** tool calling funcionou (buscar_jobs, grafo_do_job em paralelo, memória entre turnos). Ajustes:
+  nada de estimar concorrência, "interessa" não é resultado (o grafo agora entrega `desfecho` e `skills_sem_prova`),
+  resultados de chamadas paralelas casados por `tool_call_id`.
+- **Custo:** ataque ≈ 4-6 requisições e 3-8 min; pergunta ao copiloto ≈ 2-3 requisições. Cota: 50/dia.
+
 Próximos:
-- Criar a chave gratuita do OpenRouter e validar 3 ataques reais (qualidade em PT dos modelos gratuitos).
-- Ver como os modelos gratuitos se saem no tool calling do copiloto.
+- Preencher o Arsenal com problema/solução/resultado reais: é o maior gargalo de qualidade agora.
+- Instalar o Chromium do Playwright (coletor do Workana e "Colar vaga" por link).
 - Comparar com Ollama `qwen3:8b` local na RTX 3050.
 

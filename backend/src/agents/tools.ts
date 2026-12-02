@@ -80,11 +80,24 @@ export function buildTools(d: ToolDeps) {
     },
   );
 
+  /** Só estes status são resultado real; "interessa" é só marcação/rascunho. */
+  const OUTCOME: Record<string, string> = {
+    candidatado: 'proposta enviada, aguardando', conversa: 'cliente respondeu', ganho: 'ganhou', perdido: 'perdeu', descartado: 'descartado',
+  };
+
   const provas = tool(
     async ({ id }) => {
       const it = must(id);
       const ctx = d.graph.jobContext(it, d.repo.getIntel(id)?.pageText);
-      return json({ skills_do_job: ctx.skills, provas: ctx.evidence, jobs_parecidos: ctx.similar });
+      // fatos calculados aqui para o modelo não precisar (nem poder) deduzir errado
+      const covered = new Set(ctx.evidence.flatMap((e) => e.via));
+      return json({
+        skills_do_job: ctx.skills,
+        skills_com_prova: ctx.skills.filter((s) => covered.has(s)),
+        skills_sem_prova: ctx.skills.filter((s) => !covered.has(s)),
+        provas: ctx.evidence,
+        jobs_parecidos: ctx.similar.map((s) => ({ ...s, desfecho: OUTCOME[s.status] ?? 'sem resultado ainda' })),
+      });
     },
     {
       name: 'grafo_do_job',

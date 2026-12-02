@@ -11,6 +11,7 @@ import { buildDossier, describeItem, platformFormat } from './context';
 import { LlmService } from '../llm/llm.service';
 import { KnowledgeGraphService } from '../graph/knowledge-graph.service';
 import { UNTRUSTED_RULE, guardProposal, scanUntrusted } from '../security/guards';
+import { stripClaims, stripInternalRefs, unlistedClaims, unsupportedClaims, verifiedClaims } from './claims';
 import { AttackDeps, Draft, buildAttackGraph, needsRevision } from './attack.graph';
 import { CritiqueBatch, Drafts, EvidenceDraft, Followup, ProfileAudit, Retro, Strategy } from './schemas';
 
@@ -35,9 +36,16 @@ const REDATOR = `Você escreve propostas para plataformas de freelance que ganha
 Estrutura obrigatória:
 1. Gancho (1-2 frases): mostre que entendeu a dor ESPECÍFICA do cliente, citando um detalhe do job. Nada de "Olá, tudo bem?", "Sou especialista em…", "Li seu projeto com atenção".
 2. Prova: 1-2 evidências REAIS do arsenal, com o que foi feito e (se houver) resultado. É PROIBIDO inventar experiência, clientes, números, prazos passados ou certificações que não estejam no perfil/arsenal.
+   Ao citar um projeto, diga SÓ o que está escrito nele (título, solução, stack, resultado). Não acrescente detalhes plausíveis:
+   se o arsenal diz "SaaS de acompanhamento de atletas", não diga que ele tinha pagamentos, webhooks ou chatbot.
+   O que você sabe fazer mas não tem prova vai no PLANO, no futuro ("vou implementar idempotência nos webhooks"), nunca como "já fiz".
+   Nunca diga "já fiz exatamente isso" se o arsenal não mostrar exatamente isso.
+   Escreva a prova em linguagem natural, como um profissional contaria: cite o projeto pelo nome, sem "id", sem aspas
+   copiadas e sem despejar a lista de stack/etiquetas (o cliente não liga para "subvenção, centelha"). Fiel ao arsenal, mas humano.
 3. Plano: 3-5 etapas curtas de como vai entregar (mostra método e reduz o risco percebido).
 4. 1-2 perguntas inteligentes que mostram domínio.
-5. Fechamento com próximo passo claro (sem implorar). Valor e prazo coerentes com a análise.
+5. Fechamento com próximo passo claro (sem implorar). Valor e prazo = precoSugerido e prazoSugerido da análise
+   (não invente outro valor; respeite a faixa que o cliente publicou, a menos que a análise justifique sair dela).
 Tom: profissional, direto, humano, frases curtas. Sem emojis, sem markdown pesado (a plataforma mostra texto puro), sem links de contato externo.
 As duas variantes devem ter abordagens realmente diferentes (ex.: A = diagnóstico + plano; B = prova + resultado + oferta de primeira entrega rápida).
 Nunca inclua e-mail, telefone, WhatsApp ou links que não estejam no perfil/arsenal.
@@ -45,7 +53,10 @@ ${UNTRUSTED_RULE}`;
 
 const CRITICO = `Você é um cliente exigente que recebeu 40 propostas para este job e vai ler só as que se destacam nas 2 primeiras linhas.
 Rubrica (0-100): personalização e gancho (30), prova concreta e verdadeira (25), clareza do plano (15), tamanho adequado ao limite (10), perguntas/fechamento (10), tom (10).
-Se o texto afirmar qualquer experiência, número ou cliente que NÃO esteja no perfil/arsenal, marque inventouExperiencia=true e remova na versão revisada.
+Checagem de fatos (obrigatória): em "afirmacoes", liste CADA frase que afirma experiência passada ("já fiz", "implementei", "construí", "no projeto X…"),
+cliente, número ou resultado. Para cada uma, copie em "fonte" o trecho LITERAL do perfil/arsenal que a prova. Um sistema confere as citações:
+citação inventada ou parafraseada conta como mentira. Se o arsenal não tem o detalhe (ex.: diz "SaaS de atletas" e a frase fala em "fluxo de cobrança"), fonte = "".
+Se alguma afirmação não tiver fonte, marque inventouExperiencia=true e, na versão revisada, troque por plano no futuro ou remova.
 Remova da versão revisada qualquer e-mail, telefone, convite para contato externo ou link fora do perfil/arsenal.
 Avalie TODAS as variantes recebidas, na mesma ordem. Sempre devolva uma versão revisada melhor (ou igual, se já estiver ótima).
 ${UNTRUSTED_RULE}`;
@@ -139,6 +150,8 @@ export class AgentsService {
     const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
     const s: Strategy = {
       ...out,
+      // modelos gratuitos às vezes despejam a análise inteira no resumo
+      resumo: out.resumo.length > 700 ? `${out.resumo.slice(0, 700).replace(/\s+\S*$/, '')}…` : out.resumo,
       adequacao: clamp(out.adequacao),
       chanceVitoria: clamp(out.chanceVitoria),
       evidenciasRelevantes: out.evidenciasRelevantes.filter((id) => !!this.repo.getEvidence(id)),
@@ -204,18 +217,50 @@ export class AgentsService {
       user: `${describeItem(it)}\n<formato idioma="${fmt.idioma}" limite_caracteres="${fmt.maxChars}" />\n${payload}\n\nAvalie e revise cada variante.`,
     });
     const links = this.allowedLinks();
+    const corpus = this.dossier();
     return drafts.map((d) => {
       const c = out.avaliacoes.find((a) => a.variante?.trim().toUpperCase() === d.variant.toUpperCase());
       if (!c || !pending.includes(d)) return d;
-      const fix = c.inventouExperiencia || c.nota < min || !!d.guardIssues?.length || d.text.length > fmt.maxChars;
+      // o modelo cita, o código confere: citação que não existe no perfil/arsenal = afirmação sem prova
+      const verified = verifiedClaims(c.afirmacoes ?? [], corpus);
+      // + rede de segurança: frase com "já fiz"/"I've built" que o crítico nem listou também precisa de prova
+      const unsupported = [...unsupportedClaims(c.afirmacoes ?? [], corpus), ...unlistedClaims(d.text, verified, corpus)];
+      const invented = c.inventouExperiencia || unsupported.length > 0;
+      const fix = invented || c.nota < min || !!d.guardIssues?.length || d.text.length > fmt.maxChars;
       const text = fix && c.versaoRevisada.trim() ? c.versaoRevisada.trim() : d.text;
+      if (unsupported.length) this.log.warn(`Variante ${d.variant} de ${itemId}: ${unsupported.length} afirmação(ões) sem prova no Arsenal`);
       return {
         ...d,
         text: text.length > fmt.maxChars ? text.slice(0, fmt.maxChars) : text,
-        critique: { nota: c.inventouExperiencia ? Math.min(c.nota, 60) : c.nota, problemas: c.problemas, pontosFortes: c.pontosFortes },
+        critique: {
+          nota: invented ? Math.min(c.nota, 60) : c.nota,
+          problemas: [...c.problemas, ...unsupported.map((u) => `Afirmação sem prova no Arsenal: "${u.slice(0, 160)}"`)],
+          pontosFortes: c.pontosFortes,
+        },
         guardIssues: guardProposal(text, links),
+        unsupported,
+        verified,
       };
     });
+  }
+
+  /**
+   * Antes de salvar: se o orçamento de revisões acabou e uma afirmação sem prova continua no texto,
+   * a frase sai. Sem LLM, determinístico.
+   */
+  private finalize(draft: Draft): Draft {
+    const d = { ...draft, text: stripInternalRefs(draft.text) };
+    // a última versão revisada não passou pelo crítico: confere de novo, só com código
+    const pending = [...(d.unsupported ?? []), ...unlistedClaims(d.text, d.verified ?? [], this.dossier())];
+    if (!pending.length) return d;
+    const { text, removed } = stripClaims(d.text, pending);
+    if (!removed.length) return d;
+    this.log.warn(`Variante ${d.variant}: removidas ${removed.length} frase(s) sem prova`);
+    return {
+      ...d,
+      text,
+      critique: d.critique && { ...d.critique, problemas: [...d.critique.problemas, ...removed.map((r) => `Removido por falta de prova: "${r.slice(0, 160)}"`)] },
+    };
   }
 
   private get criticMin() {
@@ -231,7 +276,7 @@ export class AgentsService {
       write: (id, s) => this.write(id, s),
       critique: (id, d) => this.critique(id, d),
       save: async (id, drafts) => {
-        this.repo.replaceDrafts(id, drafts.map((d) => ({
+        this.repo.replaceDrafts(id, drafts.map((x) => this.finalize(x)).map((d) => ({
           variant: d.variant, approach: d.approach, text: d.text, price: d.price, timeline: d.timeline,
           critique: d.critique
             ? { ...d.critique, problemas: [...d.critique.problemas, ...(d.guardIssues ?? []).map((g) => `Ainda: ${g}`)] }

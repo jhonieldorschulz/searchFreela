@@ -10,6 +10,13 @@ export { LlmBudgetError, LlmTask, LlmUnavailableError } from './provider';
 
 const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean);
 
+/**
+ * Gratuitos testados em 02/12/2026 (português + tool calling). Sem "openrouter/free": ele sorteia qualquer
+ * gratuito, inclusive modelos de 1-2B que gastam os tokens raciocinando e devolvem vazio.
+ */
+const DEFAULT_WRITER = 'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free';
+const DEFAULT_TRIAGE = 'nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free';
+
 /** Escolhe o provedor pelo .env. Sem LLM_PROVIDER, usa o primeiro que tiver credencial. */
 export function buildProvider(): LlmProvider | null {
   const choice = env('LLM_PROVIDER').toLowerCase() ||
@@ -21,8 +28,8 @@ export function buildProvider(): LlmProvider | null {
         baseUrl: env('OPENROUTER_URL', 'https://openrouter.ai/api/v1'),
         apiKey: env('OPENROUTER_API_KEY'),
         models: {
-          writer: list(env('OPENROUTER_MODELS_WRITER', 'openrouter/free')),
-          triage: list(env('OPENROUTER_MODELS_TRIAGE', 'openrouter/free')),
+          writer: list(env('OPENROUTER_MODELS_WRITER', DEFAULT_WRITER)),
+          triage: list(env('OPENROUTER_MODELS_TRIAGE', DEFAULT_TRIAGE)),
         },
         openRouter: { dataCollection: env('OPENROUTER_DATA_COLLECTION', 'allow') === 'deny' ? 'deny' : 'allow' },
       });

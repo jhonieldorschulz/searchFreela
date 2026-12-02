@@ -51,12 +51,43 @@ describe('OpenRouter (cliente compatível com OpenAI)', () => {
     expect(bodies[1].messages.at(-1).content).toMatch(/não é válida/);
   });
 
-  it('explica 429 da cota gratuita', async () => {
-    const fetchImpl = jest.fn(async () => new Response('{"error":{}}', { status: 429 })) as any;
+  it('cota diária esgotada: explica e não insiste', async () => {
+    const fetchImpl = jest.fn(async () => new Response('{"error":{"message":"Rate limit exceeded: free-models-per-day"}}', { status: 429 })) as any;
     const p = new OpenAiCompatibleProvider({
-      name: 'OpenRouter', baseUrl: 'u', apiKey: 'k', models: { writer: ['m'], triage: [] }, openRouter: { dataCollection: 'allow' }, fetchImpl,
+      name: 'OpenRouter', baseUrl: 'u', apiKey: 'k', models: { writer: ['m'], triage: [] }, openRouter: { dataCollection: 'allow' }, fetchImpl, retryDelayMs: 1,
     });
     await expect(p.structured({ task: 'writer', system: 's', user: 'u', schema: Schema })).rejects.toThrow(/50\/dia/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('limite do provedor e resposta vazia: espera e tenta de novo começando pelo próximo modelo', async () => {
+    const bodies: any[] = [];
+    const replies = [
+      new Response('{"error":{"code":429,"metadata":{"raw":"m1 is temporarily rate-limited upstream"}}}', { status: 429 }),
+      new Response(JSON.stringify({ model: 'm2', choices: [{ finish_reason: 'length', message: { content: '' } }] })),
+      new Response(JSON.stringify({ model: 'm1', choices: [{ message: { content: '{"nota": 70, "resumo": "ok"}' } }] })),
+    ];
+    const fetchImpl = jest.fn(async (_u: string, init: any) => {
+      bodies.push(JSON.parse(init.body));
+      return replies.shift()!;
+    }) as any;
+    const p = new OpenAiCompatibleProvider({
+      name: 'OpenRouter', baseUrl: 'u', apiKey: 'k', models: { writer: ['m1', 'm2'], triage: [] }, openRouter: { dataCollection: 'allow' }, fetchImpl, retryDelayMs: 1,
+    });
+    const r = await p.structured({ task: 'writer', system: 's', user: 'u', schema: Schema });
+    expect(r.value.nota).toBe(70);
+    expect(r.requests).toBe(3); // as tentativas contam na cota
+    expect(bodies.map((b) => b.models)).toEqual([['m1', 'm2'], ['m2', 'm1'], ['m1', 'm2']]);
+    expect(bodies[1].reasoning.effort).toBe('low'); // menos raciocínio na nova tentativa
+  });
+
+  it('erro de configuração (401) falha na hora', async () => {
+    const fetchImpl = jest.fn(async () => new Response('{}', { status: 401 })) as any;
+    const p = new OpenAiCompatibleProvider({
+      name: 'OpenRouter', baseUrl: 'u', apiKey: 'k', models: { writer: ['m'], triage: [] }, openRouter: { dataCollection: 'allow' }, fetchImpl, retryDelayMs: 1,
+    });
+    await expect(p.structured({ task: 'writer', system: 's', user: 'u', schema: Schema })).rejects.toThrow(/401/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('Ollama local não exige chave', () => {

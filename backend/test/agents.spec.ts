@@ -120,6 +120,8 @@ describe('pipeline de ataque (LLM simulado)', () => {
       return { avaliacoes: variants.map((v: string) => ({
         variante: v, nota: critiqueScore, problemas: [], pontosFortes: ['gancho'], inventouExperiencia: false,
         versaoRevisada: `Versão revisada ${v} sem contato.`,
+        // a afirmação de B vem com citação real do arsenal: verificada, não força rodada extra
+        afirmacoes: v === 'B' ? [{ trecho: 'Já integrei VTEX a ERP', fonte: 'integrações ERP/e-commerce' }] : [],
       })) };
     }),
   };

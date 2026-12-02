@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AIMessage, BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { AIMessage, BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { MemorySaver } from '@langchain/langgraph';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../db/database.service';
@@ -69,10 +69,18 @@ export class CopilotService {
     const out = await this.app.invoke({ messages: [new HumanMessage(message)], passos: 0 }, config);
     const fresh: BaseMessage[] = out.messages.slice(before + 1);
     const steps: CopilotStep[] = [];
+    const byCall = new Map<string, CopilotStep>();
     for (const m of fresh) {
-      if (kind(m) === 'ai') for (const c of (m as AIMessage).tool_calls ?? []) steps.push({ tool: c.name, args: c.args });
+      if (kind(m) === 'ai') {
+        for (const c of (m as AIMessage).tool_calls ?? []) {
+          const s: CopilotStep = { tool: c.name, args: c.args };
+          steps.push(s);
+          if (c.id) byCall.set(c.id, s);
+        }
+      }
       if (kind(m) === 'tool') {
-        const s = [...steps].reverse().find((x) => x.result === undefined);
+        // casa pelo tool_call_id: com chamadas em paralelo, a ordem das respostas não é garantida
+        const s = byCall.get((m as ToolMessage).tool_call_id) ?? steps.find((x) => x.result === undefined);
         if (s) s.result = text(m).slice(0, 600);
       }
     }

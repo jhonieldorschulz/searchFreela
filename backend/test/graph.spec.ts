@@ -141,6 +141,30 @@ describe('grafo de conhecimento', () => {
       expect(seen[2]).toBe(6);
     });
 
+    it('chamadas em paralelo: cada passo recebe o resultado da própria ferramenta', async () => {
+      let n = 0;
+      const model = {
+        bindTools: () => ({
+          invoke: async () =>
+            ++n === 1
+              ? new AIMessage({ content: '', tool_calls: [
+                  { id: 'a', name: 'grafo_do_job', args: { id: ids[0] }, type: 'tool_call' },
+                  { id: 'b', name: 'funil', args: {}, type: 'tool_call' },
+                ] })
+              : new AIMessage({ content: 'ok' }),
+        }),
+      };
+      const copilot = new CopilotService(db, repo, agents, graph, llm);
+      copilot.useModel(model);
+      const r = await copilot.ask('compare');
+      expect(r.steps.map((s) => s.tool)).toEqual(['grafo_do_job', 'funil']);
+      expect(r.steps[0].result).toContain('skills_sem_prova');
+      expect(r.steps[1].result).not.toContain('skills_do_job');
+      // "interessa" não é resultado: o grafo traduz o desfecho para o modelo não concluir errado
+      const g = JSON.parse(r.steps[0].result!.length < 600 ? r.steps[0].result! : await byName('grafo_do_job').invoke({ id: ids[0] }));
+      expect(g.jobs_parecidos.find((s: any) => s.status === 'ganho')?.desfecho).toBe('ganhou');
+    });
+
     it('limite de passos fecha as chamadas pendentes', async () => {
       const model = {
         bindTools: () => ({ invoke: async () => new AIMessage({ content: '', tool_calls: [{ id: 'x', name: 'funil', args: {}, type: 'tool_call' }] }) }),

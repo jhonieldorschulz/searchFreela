@@ -40,6 +40,14 @@ export const Critique = z.object({
   problemas: z.array(z.string()),
   pontosFortes: z.array(z.string()),
   inventouExperiencia: z.boolean().describe('true se o texto afirma experiência, cliente, número ou resultado que NÃO está no arsenal/perfil'),
+  afirmacoes: z
+    .array(
+      z.object({
+        trecho: z.string().describe('Frase da proposta que afirma experiência passada, projeto feito, cliente, número ou resultado'),
+        fonte: z.string().describe('Trecho COPIADO LITERALMENTE do perfil/arsenal que prova a afirmação; "" se não houver'),
+      }),
+    )
+    .describe('TODAS as afirmações de experiência da variante ORIGINAL, cada uma com a citação que a prova'),
   versaoRevisada: z.string().describe('A proposta reescrita corrigindo todos os problemas (mesmo idioma, dentro do limite de caracteres)'),
 });
 export type Critique = z.infer<typeof Critique>;
