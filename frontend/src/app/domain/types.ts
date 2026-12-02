@@ -87,7 +87,8 @@ export interface ItemFilters {
   pageSize?: number;
 }
 
-export const KIND_LABEL: Record<ItemKind, string> = { freela: 'Freelas', vaga: 'Vagas PJ/remotas', edital: 'Editais' };
+export const KIND_LABEL: Record<ItemKind, string> = { vaga: 'Vagas remotas', edital: 'Editais', freela: 'Jobs freelance' };
+export const KIND_ROUTE: Record<ItemKind, string> = { vaga: 'vagas', edital: 'editais', freela: 'freelas' };
 export const STATUS_LABEL: Record<ItemStatus, string> = {
   novo: 'Novo',
   interessa: 'Interessa',

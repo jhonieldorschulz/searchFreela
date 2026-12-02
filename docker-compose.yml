@@ -7,6 +7,7 @@ services:
       - path: ./backend/.env
         required: false
     environment:
+      PORT: 3000                     # fixa a porta interna (o .env pode trazer PORT=3080 para rodar fora do Docker)
       DB_PATH: /data/searchfreela.db
       CONFIG_DIR: /app/config
     volumes:

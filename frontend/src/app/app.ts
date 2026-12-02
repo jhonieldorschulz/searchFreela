@@ -12,9 +12,15 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
           <span class="grid h-7 w-7 place-items-center rounded-md bg-sf-accent text-sm font-bold text-sf-bg">sF</span>
           searchFreela
         </a>
-        <nav class="flex gap-1 text-sm">
+        <nav class="flex flex-wrap gap-1 text-sm">
           <a routerLink="/" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="!bg-sf-raised !text-sf-text"
              class="rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">Painel</a>
+          <a routerLink="/vagas" routerLinkActive="!bg-sf-raised !text-sf-text"
+             class="rounded-md px-3 py-1.5 text-sf-vaga/80 hover:text-sf-vaga">Vagas remotas</a>
+          <a routerLink="/editais" routerLinkActive="!bg-sf-raised !text-sf-text"
+             class="rounded-md px-3 py-1.5 text-sf-edital/80 hover:text-sf-edital">Editais</a>
+          <a routerLink="/freelas" routerLinkActive="!bg-sf-raised !text-sf-text"
+             class="rounded-md px-3 py-1.5 text-sf-freela/80 hover:text-sf-freela">Jobs freelance</a>
           <a routerLink="/fontes" routerLinkActive="!bg-sf-raised !text-sf-text"
              class="rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">Fontes</a>
         </nav>
