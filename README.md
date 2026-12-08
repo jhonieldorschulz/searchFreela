@@ -124,6 +124,7 @@ Sem Telegram configurado, os alertas aparecem só no log do backend.
 | POST | `/api/items/:id/evaluate` | Avalia com IA na hora |
 | GET | `/api/stats` · `/api/sources` | Contadores e saúde das fontes |
 | POST | `/api/collect?source=&wait=true` | Dispara coleta |
+| POST | `/api/sources/import` | Coleta assistida: `{ url, html }` da listagem aberta no seu navegador (favorito em Fontes) |
 | POST | `/api/rescore` | Recalcula notas após editar o perfil |
 | GET | `/api/items/:id/dossier` | Análise, propostas, eventos e estado do ataque |
 | POST | `/api/items/:id/attack?force=` | Põe o job na esteira (batedor → estrategista → redator → crítico) e responde na hora |

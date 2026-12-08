@@ -127,6 +127,16 @@ export interface SourceInfo {
     error?: string;
     totalItems?: number;
   } | null;
+  /** Coleta assistida (site barra robôs): páginas para abrir e mandar pelo favorito. */
+  assisted?: { urls: string[]; blockedSince: string | null; lastImport: string | null } | null;
+}
+
+export interface ImportResult {
+  source: string;
+  name: string;
+  found: number;
+  newCount: number;
+  top: { id: string; title: string; score: number; classe: Classe }[];
 }
 
 export interface ItemFilters {

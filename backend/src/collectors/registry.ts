@@ -40,6 +40,11 @@ async function many(urls: string[], fn: (u: string) => Promise<RawItem[]>): Prom
   return all;
 }
 
+const WORKANA_URLS = [
+  'https://www.workana.com/jobs?category=it-programming&language=pt',
+  'https://www.workana.com/jobs?category=it-programming&language=pt&page=2',
+];
+
 export function buildCollectors(): Collector[] {
   const cfg = readConfig<SourcesConfig>('sources.json', {});
   const o = (id: string): SourceOverride => cfg.overrides?.[id] ?? {};
@@ -50,11 +55,9 @@ export function buildCollectors(): Collector[] {
     // ----- Freela -----
     {
       id: 'workana', name: 'Workana', kind: 'freela', homepage: 'https://www.workana.com/jobs',
-      method: 'HTML (JSON embutido)', enabled: true,
-      collect: () => many(u('workana', [
-        'https://www.workana.com/jobs?category=it-programming&language=pt',
-        'https://www.workana.com/jobs?category=it-programming&language=pt&page=2',
-      ]), async (url) => P.parseWorkana(await getHtml(url))),
+      method: 'HTML (JSON embutido) · coleta assistida quando o Cloudflare bloqueia', enabled: true,
+      collect: () => many(u('workana', WORKANA_URLS), async (url) => P.parseWorkana(await getHtml(url))),
+      assisted: { hosts: ['www.workana.com', 'workana.com'], urls: u('workana', WORKANA_URLS), parse: P.parseWorkana },
     },
     {
       id: '99freelas', name: '99Freelas', kind: 'freela', homepage: 'https://www.99freelas.com.br/projects',

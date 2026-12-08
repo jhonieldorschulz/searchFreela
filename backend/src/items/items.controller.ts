@@ -120,6 +120,9 @@ export class ItemsController {
       this.collect.collectors.map((c) => ({
         id: c.id, name: c.name, kind: c.kind, homepage: c.homepage, method: c.method,
         enabled: c.enabled, disabledReason: c.disabledReason, lastRun: runs[c.id] ?? null,
+        assisted: c.assisted
+          ? { urls: c.assisted.urls, blockedSince: this.collect.blockedSince(c.id), lastImport: this.repo.getKv<string>(`assisted:${c.id}`) ?? null }
+          : null,
       })),
     );
   }
@@ -131,6 +134,17 @@ export class ItemsController {
     if (wait === 'true') return ok(await p);
     p.catch(() => undefined);
     return ok({ started: true });
+  }
+
+  /** Coleta assistida: o favorito do navegador entrega a página de listagem (via painel /importar). */
+  @Post('sources/import')
+  importPage(@Body() body: { url?: string; html?: string }) {
+    if (!body?.url || !body?.html) throw new BadRequestException('Envie url e html da página');
+    try {
+      return ok(this.collect.importPage(body.url, body.html));
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
   }
 
   @Post('rescore')

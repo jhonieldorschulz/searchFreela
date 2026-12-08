@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ApiResponse, AttackBoard, AttackJob, AttackState, EnqueueResult, ReadyProposal, CopilotReply, Dossier, GraphEdge, GraphNode, GraphStats, JobGraph, Niche, TerrainRow, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
+  ApiResponse, ImportResult, AttackBoard, AttackJob, AttackState, EnqueueResult, ReadyProposal, CopilotReply, Dossier, GraphEdge, GraphNode, GraphStats, JobGraph, Niche, TerrainRow, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
   ItemFilters, ItemStatus, Profile, ProfileAudit, Proposal, Retro, SourceInfo, Stats,
 } from '../domain/types';
 
@@ -47,6 +47,11 @@ export class ApiService {
   /** Dispara a coleta sem esperar; o progresso vem de stats().running. */
   collect(source?: string) {
     return this.post<{ started: boolean }>('collect', {}, new HttpParams({ fromObject: source ? { source } : {} }));
+  }
+
+  /** Coleta assistida: página de listagem vinda do navegador (favorito → /importar). */
+  importPage(url: string, html: string) {
+    return this.post<ImportResult>('sources/import', { url, html });
   }
 
   rescore() {
