@@ -138,8 +138,18 @@ cd backend; npm run build
   `"searchfreela": { "command": "node", "args": ["C:\\Huppers\\Projetos\\searchFreela\\backend\\dist\\mcp\\server.js"] }`.
 - **Inspecionar à mão:** `npx @modelcontextprotocol/inspector node backend/dist/mcp/server.js`.
 
-O processo MCP não agenda coletas e escreve logs só em stderr, porque stdout é o canal do protocolo. Ele lê o
-mesmo banco da API.
+O processo MCP não agenda coletas e escreve logs só em stderr, porque stdout é o canal do protocolo.
+
+**Quem é dono do banco:** a API. Cada chamada de ferramenta do MCP vai primeiro para `POST /api/tools/:nome`
+(padrão `http://localhost:3080/api`, mude com `SEARCHFREELA_API_URL`). Só quando a API está fora do ar o MCP usa o
+banco local (`DB_PATH`, padrão `backend/data/searchfreela.db`). Motivo: o SQLite em modo WAL não é seguro com dois
+processos em sistemas diferentes (a API no Docker, dentro da VM, e o MCP no Windows não compartilham o arquivo `-shm`),
+então abrir o mesmo arquivo pelos dois lados pode corromper o banco. O stderr do MCP diz qual caminho está em uso
+("Ferramentas via API ..." ou "banco local ...").
+
+**Partida a frio:** no Windows, a primeira partida do servidor pode levar mais de 30 s (cache de disco frio e antivírus
+lendo `node_modules`); depois cai para ~2 s. O `.claude/settings.json` sobe o limite do Claude Code com
+`MCP_TIMEOUT=90000`. Teste de fumaça: `node backend/scripts/mcp-smoke.mjs` (na raiz).
 
 ## Motor de IA plugável (`backend/src/llm/`)
 

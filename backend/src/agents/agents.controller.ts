@@ -50,6 +50,20 @@ export class AgentsController {
   }
 
   // ---------- dossiê do job (tudo que o painel lateral mostra) ----------
+  /**
+   * Executa uma ferramenta do copiloto pelo nome. É por aqui que o servidor MCP fala com o banco quando a API está
+   * no ar: a API é a única dona do SQLite (dois processos escrevendo, um no Docker e outro no Windows, corrompem WAL).
+   */
+  @Post('tools/:name')
+  runTool(@Param('name') name: string, @Body() args: Record<string, unknown>) {
+    const t = this.copilot.tools().find((x) => x.name === name);
+    if (!t) throw new NotFoundException(`Ferramenta desconhecida: ${name}`);
+    return guard(async () => {
+      const out = await (t as { invoke(a: unknown): Promise<unknown> }).invoke(args ?? {});
+      return ok({ text: typeof out === 'string' ? out : JSON.stringify(out) });
+    });
+  }
+
   @Get('items/:id/dossier')
   dossier(@Param('id') id: string) {
     const item = this.mustItem(id);
