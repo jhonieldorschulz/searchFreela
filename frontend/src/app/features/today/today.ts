@@ -66,7 +66,7 @@ import { ItemRow } from '../../shared/item-row';
         <!-- 2. Fila de decisão -->
         <section>
           <div class="flex items-baseline justify-between">
-            <h2 class="section-title">⚔ Fila de decisão: freelas novos</h2>
+            <h2 class="section-title">⚔ Fila de decisão: freelas novos <a routerLink="/esteira" class="ml-2 normal-case tracking-normal text-sf-accent hover:underline">atacar em lote →</a></h2>
             <span class="hidden text-xs text-sf-muted md:block">
               <kbd>J</kbd>/<kbd>K</kbd> navegar · <kbd>Enter</kbd> abrir · <kbd>A</kbd> atacar · <kbd>X</kbd> descartar
             </span>
@@ -170,9 +170,9 @@ export class Today implements OnInit {
   protected attack(it: Item) {
     this.api.attack(it.id).subscribe({
       next: () => {
-        this.msg.set(`Agentes preparando "${it.title}". Ela aparece em "Prontas" quando terminar.`);
+        this.msg.set(`"${it.title}" entrou na esteira. Pode seguir escolhendo: acompanhe em Esteira, a proposta aparece em "Prontas" quando terminar.`);
         this.queue.update((q) => q.filter((x) => x.id !== it.id));
-        this.state.open(it.id);
+        this.state.watchAttacks();
       },
       error: (e) => this.msg.set(errMsg(e)),
     });

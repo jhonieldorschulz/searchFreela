@@ -7,7 +7,7 @@ import { DatabaseService } from '../db/database.service';
 import { keywordScore } from '../scoring/keyword-scorer';
 import { LlmScorerService } from '../scoring/llm-scorer.service';
 import { ProfileService } from '../scoring/profile.service';
-import { AgentsService } from '../agents/agents.service';
+import { AttackQueueService } from '../agents/attack-queue.service';
 import { WorkRepo } from '../db/work.repo';
 import { ItemKind } from '../common/types';
 import { Collector } from './collector';
@@ -36,7 +36,7 @@ export class CollectService implements OnApplicationBootstrap {
     private readonly alerts: AlertService,
     private readonly scheduler: SchedulerRegistry,
     private readonly profiles: ProfileService,
-    private readonly agents: AgentsService,
+    private readonly attacks: AttackQueueService,
     private readonly repo: WorkRepo,
   ) {}
 
@@ -121,11 +121,11 @@ export class CollectService implements OnApplicationBootstrap {
       }
     }
 
-    // Passo 5: agentes preparam proposta para os melhores freelas novos
+    // Passo 5: os melhores freelas novos entram na esteira de ataques (não espera terminar)
     let attacked = 0;
     try {
       const best = this.db.getMany(newIds).sort((a, b) => (b.llmScore ?? b.score) - (a.llmScore ?? a.score));
-      attacked = await this.agents.autoAttack(best);
+      attacked = this.attacks.autoEnqueue(best);
     } catch (e) {
       this.log.warn(`Ataque automático falhou: ${(e as Error).message}`);
     }

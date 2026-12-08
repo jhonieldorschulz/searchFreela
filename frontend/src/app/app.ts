@@ -21,6 +21,10 @@ import { relative } from './shared/format';
             <a [routerLink]="l.path" [routerLinkActiveOptions]="{ exact: l.path === '/' }" routerLinkActive="!bg-sf-raised !text-sf-text"
                class="relative rounded-md px-3 py-1.5 text-sf-muted hover:text-sf-text">
               {{ l.label }}
+              @if (l.path === '/esteira' && state.attacksActive()) {
+                <span class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 animate-pulse place-items-center rounded-full bg-violet-400 px-1 text-[10px] font-bold text-sf-bg"
+                      [title]="state.attacksActive() + ' job(s) na esteira'">{{ state.attacksActive() }}</span>
+              }
               @if (l.path === '/' && badge()) {
                 <span class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-sf-accent px-1 text-[10px] font-bold text-sf-bg">{{ badge() }}</span>
               }
@@ -64,6 +68,7 @@ export class App implements OnInit {
   protected readonly state = inject(AppState);
   protected readonly links = [
     { path: '/', label: 'Hoje' },
+    { path: '/esteira', label: 'Esteira' },
     { path: '/pipeline', label: 'Pipeline' },
     { path: '/explorar', label: 'Explorar' },
     { path: '/terreno', label: 'Terreno' },
@@ -85,5 +90,6 @@ export class App implements OnInit {
 
   ngOnInit() {
     this.state.refresh();
+    this.state.watchAttacks();
   }
 }

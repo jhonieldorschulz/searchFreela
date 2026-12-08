@@ -141,12 +141,65 @@ export interface ItemFilters {
 }
 
 // ---------- agentes ----------
-export type AttackStage = 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro';
+export type AttackStage = 'fila' | 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro' | 'cancelado';
 export interface AttackState {
   stage: AttackStage;
   startedAt: string;
   finishedAt?: string;
   error?: string;
+  jobId?: number;
+  position?: number;
+}
+
+// ---------- esteira de ataques ----------
+export type AttackJobStatus = 'fila' | 'rodando' | 'pronto' | 'ignorado' | 'erro' | 'cancelado';
+export interface AttackJob {
+  id: number;
+  itemId: string;
+  status: AttackJobStatus;
+  stage?: string;
+  force: boolean;
+  priority: number;
+  origin: 'painel' | 'auto' | 'copiloto';
+  attempts: number;
+  error?: string;
+  stages: { stage: string; at: string }[];
+  enqueuedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  title: string;
+  url: string;
+  sourceName: string;
+  classe: Classe;
+  score: number;
+  itemStatus: ItemStatus;
+  position?: number;
+  bestDraft?: { id: number; variant: string; critiqueScore?: number };
+}
+
+export interface AttackBoard {
+  worker: boolean;
+  concurrency: number;
+  timeoutMin: number;
+  running: number;
+  queued: number;
+  paused: 'cota' | 'ia-desligada' | null;
+  llm: { remaining: number | null; dailyLimit: number; usedToday: number; attacksLeft: number | null };
+  avgSeconds: number | null;
+  etaSeconds: number | null;
+  jobs: AttackJob[];
+}
+
+export interface EnqueueResult {
+  queued: { id: number; itemId: string }[];
+  skipped: { itemId: string; motivo: string }[];
+  cotaParaMais: number | null;
+}
+
+export interface ReadyProposal {
+  item: Item;
+  proposals: Proposal[];
+  analysis: Pick<Strategy, 'decisao' | 'chanceVitoria' | 'adequacao' | 'precoSugerido' | 'prazoSugerido' | 'angulo' | 'motivo'> | null;
 }
 
 export interface Strategy {

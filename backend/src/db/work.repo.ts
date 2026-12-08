@@ -54,7 +54,29 @@ export interface Evidence {
   updatedAt: string;
 }
 
-export type EvidenceInput = Partial<Omit<Evidence, 'id' | 'createdAt' | 'updatedAt'>> & { title: string };
+/** fila → rodando → pronto | ignorado | erro | cancelado */
+export type AttackJobStatus = 'fila' | 'rodando' | 'pronto' | 'ignorado' | 'erro' | 'cancelado';
+export type AttackOrigin = 'painel' | 'auto' | 'copiloto';
+
+export interface AttackJob {
+  id: number;
+  itemId: string;
+  status: AttackJobStatus;
+  /** Nó do grafo em execução (batedor, estrategista, redator, critico). */
+  stage?: string;
+  force: boolean;
+  priority: number;
+  origin: AttackOrigin;
+  attempts: number;
+  error?: string;
+  /** Linha do tempo dos nós desta tentativa. */
+  stages: { stage: string; at: string }[];
+  enqueuedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+export type EvidenceInput =Partial<Omit<Evidence, 'id' | 'createdAt' | 'updatedAt'>> & { title: string };
 
 const j = (v: unknown) => JSON.stringify(v ?? []);
 const p = <T>(v: string | null | undefined, fb: T): T => {
@@ -308,6 +330,109 @@ export class WorkRepo {
       if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     return [...counts.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count);
+  }
+
+  // ---------- esteira de ataques ----------
+  private toAttackJob(r: any): AttackJob {
+    return {
+      id: r.id, itemId: r.item_id, status: r.status, stage: r.stage ?? undefined, force: !!r.force, priority: r.priority,
+      origin: r.origin, attempts: r.attempts, error: r.error ?? undefined, stages: p(r.stages, []),
+      enqueuedAt: r.enqueued_at, startedAt: r.started_at ?? undefined, finishedAt: r.finished_at ?? undefined,
+    };
+  }
+
+  enqueueAttack(itemId: string, opts: { force?: boolean; priority?: number; origin?: AttackOrigin } = {}): AttackJob {
+    const r = this.db.prepare(`
+      INSERT INTO attack_jobs (item_id, status, force, priority, origin, enqueued_at) VALUES (?, 'fila', ?, ?, ?, ?)`)
+      .run(itemId, opts.force ? 1 : 0, opts.priority ?? 0, opts.origin ?? 'painel', now());
+    return this.getAttack(Number(r.lastInsertRowid))!;
+  }
+
+  getAttack(id: number): AttackJob | undefined {
+    const r = this.db.prepare('SELECT * FROM attack_jobs WHERE id = ?').get(id);
+    return r ? this.toAttackJob(r) : undefined;
+  }
+
+  /** Último job da esteira para o item (o dossiê mostra o estado dele). */
+  latestAttack(itemId: string): AttackJob | undefined {
+    const r = this.db.prepare('SELECT * FROM attack_jobs WHERE item_id = ? ORDER BY id DESC LIMIT 1').get(itemId);
+    return r ? this.toAttackJob(r) : undefined;
+  }
+
+  activeAttackFor(itemId: string): AttackJob | undefined {
+    const r = this.db.prepare("SELECT * FROM attack_jobs WHERE item_id = ? AND status IN ('fila','rodando') ORDER BY id DESC LIMIT 1").get(itemId);
+    return r ? this.toAttackJob(r) : undefined;
+  }
+
+  /** Próximo da fila: maior prioridade primeiro, depois ordem de chegada. */
+  nextQueuedAttack(): AttackJob | undefined {
+    const r = this.db.prepare("SELECT * FROM attack_jobs WHERE status = 'fila' ORDER BY priority DESC, id ASC LIMIT 1").get();
+    return r ? this.toAttackJob(r) : undefined;
+  }
+
+  /** Ativos (fila e rodando) + terminados desde `since`, mais recentes primeiro. */
+  listAttacks(since: string, limit = 120): AttackJob[] {
+    return (this.db.prepare(`
+      SELECT * FROM attack_jobs WHERE status IN ('fila','rodando') OR COALESCE(finished_at, enqueued_at) >= ?
+      ORDER BY CASE status WHEN 'rodando' THEN 0 WHEN 'fila' THEN 1 ELSE 2 END, priority DESC,
+        CASE WHEN status IN ('fila','rodando') THEN id END ASC, finished_at DESC LIMIT ?`).all(since, limit) as any[])
+      .map((r) => this.toAttackJob(r));
+  }
+
+  markAttackRunning(id: number) {
+    const t = now();
+    this.db.prepare(`UPDATE attack_jobs SET status = 'rodando', stage = 'batedor', started_at = ?, finished_at = NULL,
+      attempts = attempts + 1, stages = ? WHERE id = ?`).run(t, JSON.stringify([{ stage: 'batedor', at: t }]), id);
+  }
+
+  setAttackStage(id: number, stage: string) {
+    const cur = this.getAttack(id);
+    if (!cur || cur.status !== 'rodando') return;
+    const stages = [...cur.stages, { stage, at: now() }];
+    this.db.prepare('UPDATE attack_jobs SET stage = ?, stages = ? WHERE id = ?').run(stage, JSON.stringify(stages), id);
+  }
+
+  finishAttack(id: number, status: AttackJobStatus, error?: string) {
+    this.db.prepare('UPDATE attack_jobs SET status = ?, error = ?, finished_at = ? WHERE id = ?').run(status, error ?? null, now(), id);
+  }
+
+  /** Volta para a fila (nova tentativa ou recuperação depois de reinício). */
+  requeueAttack(id: number, note?: string) {
+    this.db.prepare("UPDATE attack_jobs SET status = 'fila', stage = NULL, error = ?, started_at = NULL, finished_at = NULL WHERE id = ?")
+      .run(note ?? null, id);
+  }
+
+  /** Jobs que estavam rodando quando o processo caiu. */
+  orphanAttacks(): AttackJob[] {
+    return (this.db.prepare("SELECT * FROM attack_jobs WHERE status = 'rodando'").all() as any[]).map((r) => this.toAttackJob(r));
+  }
+
+  /** Tempo médio (s) de um ataque concluído nos últimos 7 dias, para estimar a fila. */
+  avgAttackSeconds(): number | null {
+    const r = this.db.prepare(`
+      SELECT AVG((julianday(finished_at) - julianday(started_at)) * 86400) s FROM attack_jobs
+      WHERE status IN ('pronto','ignorado') AND started_at IS NOT NULL AND finished_at >= ?`)
+      .get(new Date(Date.now() - 7 * 86400000).toISOString()) as any;
+    return r?.s ? Math.round(r.s) : null;
+  }
+
+  /** Apaga da lista os terminados (o histórico das propostas fica nas tabelas próprias). */
+  clearFinishedAttacks(): number {
+    return Number(this.db.prepare("DELETE FROM attack_jobs WHERE status IN ('pronto','ignorado','erro','cancelado')").run().changes);
+  }
+
+  /** Itens com rascunho pronto para revisar e enviar, os mais promissores primeiro. */
+  readyToSend(): { itemId: string; proposals: Proposal[] }[] {
+    const ids = (this.db.prepare(`
+      SELECT p.item_id, MAX(COALESCE(p.critique_score, 0)) best, COALESCE(i.llm_score, i.score) nota
+      FROM proposals p JOIN items i ON i.id = p.item_id
+      WHERE p.status = 'rascunho' AND i.status IN ('novo','interessa')
+      GROUP BY p.item_id ORDER BY nota DESC, best DESC`).all() as any[]).map((r) => r.item_id as string);
+    return ids.map((itemId) => ({
+      itemId,
+      proposals: this.proposalsFor(itemId).filter((x) => x.status === 'rascunho')
+        .sort((a, b) => (b.critiqueScore ?? 0) - (a.critiqueScore ?? 0)),
+    }));
   }
 
   // ---------- chave-valor ----------

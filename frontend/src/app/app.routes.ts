@@ -5,6 +5,7 @@ const toExplore = (kind: string) => () => inject(Router).createUrlTree(['/explor
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/today/today').then((m) => m.Today), title: 'searchFreela · Hoje' },
+  { path: 'esteira', loadComponent: () => import('./features/esteira/esteira').then((m) => m.Esteira), title: 'searchFreela · Esteira' },
   { path: 'pipeline', loadComponent: () => import('./features/pipeline/pipeline').then((m) => m.Pipeline), title: 'searchFreela · Pipeline' },
   { path: 'explorar', loadComponent: () => import('./features/explore/explore').then((m) => m.Explore), title: 'searchFreela · Explorar' },
   { path: 'terreno', loadComponent: () => import('./features/terrain/terrain').then((m) => m.Terrain), title: 'searchFreela · Terreno' },

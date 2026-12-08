@@ -126,7 +126,13 @@ Sem Telegram configurado, os alertas aparecem só no log do backend.
 | POST | `/api/collect?source=&wait=true` | Dispara coleta |
 | POST | `/api/rescore` | Recalcula notas após editar o perfil |
 | GET | `/api/items/:id/dossier` | Análise, propostas, eventos e estado do ataque |
-| POST | `/api/items/:id/attack?force=` | Roda batedor → estrategista → redator → crítico em segundo plano |
+| POST | `/api/items/:id/attack?force=` | Põe o job na esteira (batedor → estrategista → redator → crítico) e responde na hora |
+| GET | `/api/attacks?hours=24` | Esteira: rodando, fila (com posição), terminados, cota e estimativa |
+| POST | `/api/attacks` | Enfileira vários jobs `{ ids, force? }` sem bloquear |
+| POST | `/api/attacks/:id/cancel` · `/retry` | Cancela (na fila ou rodando) ou tenta de novo (ignorado volta forçado) |
+| POST | `/api/attacks/cancel-queued` | Esvazia a fila; os que estão rodando terminam |
+| DELETE | `/api/attacks/finished` | Tira os terminados da lista (propostas continuam salvas) |
+| GET | `/api/proposals/ready` | Propostas pré-encaminhadas: rascunhos prontos, melhor variante primeiro |
 | POST | `/api/items/import` | `{ url?, text?, title? }`: "Colar vaga" |
 | POST | `/api/items/:id/events` · `/api/items/:id/followup` | Registra resposta/ganho/perda · gera follow-up |
 | PATCH | `/api/proposals/:id` · POST `/api/proposals/:id/sent` | Edita rascunho · marca como enviada |

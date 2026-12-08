@@ -10,7 +10,8 @@ import 'reflect-metadata';
 import { loadDotEnv, CONFIG_DIR } from '../common/config';
 loadDotEnv();
 // este processo só atende ferramentas: nada de coletas agendadas
-Object.assign(process.env, { COLLECT_ON_START: 'false', COLLECT_CRON: 'off', COLLECT_FREELA_CRON: 'off', DIGEST_CRON: 'off' });
+// nem esteira de ataques: quem processa a fila é a API (sem ela, atacar_job roda direto, um por vez)
+Object.assign(process.env, { COLLECT_ON_START: 'false', COLLECT_CRON: 'off', COLLECT_FREELA_CRON: 'off', DIGEST_CRON: 'off', ATTACK_WORKER: 'off' });
 import { LoggerService } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ApiResponse, AttackState, CopilotReply, Dossier, GraphEdge, GraphNode, GraphStats, JobGraph, Niche, TerrainRow, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
+  ApiResponse, AttackBoard, AttackJob, AttackState, EnqueueResult, ReadyProposal, CopilotReply, Dossier, GraphEdge, GraphNode, GraphStats, JobGraph, Niche, TerrainRow, EventType, Evidence, EvidenceDraft, FollowupDue, Funnel, Gap, Item, ItemEvent,
   ItemFilters, ItemStatus, Profile, ProfileAudit, Proposal, Retro, SourceInfo, Stats,
 } from '../domain/types';
 
@@ -60,6 +60,35 @@ export class ApiService {
 
   attack(id: string, force = false) {
     return this.post<AttackState>(`items/${id}/attack`, {}, new HttpParams({ fromObject: force ? { force: 'true' } : {} }));
+  }
+
+  // ---------- esteira ----------
+  board(hours = 24) {
+    return this.get<AttackBoard>('attacks', new HttpParams({ fromObject: { hours } }));
+  }
+
+  enqueue(ids: string[], force = false) {
+    return this.post<EnqueueResult>('attacks', { ids, force });
+  }
+
+  cancelAttack(jobId: number) {
+    return this.post<AttackJob>(`attacks/${jobId}/cancel`);
+  }
+
+  retryAttack(jobId: number) {
+    return this.post<EnqueueResult>(`attacks/${jobId}/retry`);
+  }
+
+  cancelQueued() {
+    return this.post<{ cancelled: number }>('attacks/cancel-queued');
+  }
+
+  clearFinished() {
+    return this.http.delete<ApiResponse<{ removed: number }>>(`${this.base}/attacks/finished`).pipe(map((r) => r.data!));
+  }
+
+  readyProposals() {
+    return this.get<ReadyProposal[]>('proposals/ready');
   }
 
   importJob(body: { url?: string; text?: string; title?: string; source?: string }) {

@@ -30,6 +30,7 @@ export const CLASS_HINT: Record<Classe, string> = {
 };
 
 export const STAGE_LABEL: Record<AttackStage, string> = {
+  fila: 'Na fila da esteira, esperando vaga…',
   batedor: 'Batedor lendo a página do job…',
   estrategista: 'Estrategista avaliando concorrência e chance…',
   redator: 'Redator escrevendo 2 variantes…',
@@ -37,6 +38,7 @@ export const STAGE_LABEL: Record<AttackStage, string> = {
   pronto: 'Propostas prontas',
   ignorado: 'Estrategista recomenda não atacar',
   erro: 'Falhou',
+  cancelado: 'Cancelado',
 };
 
 export const effectiveScore = (i: Item) => i.llmScore ?? i.score;

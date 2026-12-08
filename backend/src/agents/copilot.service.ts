@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AIMessage, BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { MemorySaver } from '@langchain/langgraph';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +7,7 @@ import { WorkRepo } from '../db/work.repo';
 import { KnowledgeGraphService } from '../graph/knowledge-graph.service';
 import { LlmService } from '../llm/llm.service';
 import { AgentsService } from './agents.service';
+import { AttackQueueService } from './attack-queue.service';
 import { ChatModelLike, buildCopilotGraph } from './copilot.graph';
 import { buildTools } from './tools';
 
@@ -39,10 +40,11 @@ export class CopilotService {
     private readonly agents: AgentsService,
     private readonly graph: KnowledgeGraphService,
     private readonly llm: LlmService,
+    @Optional() private readonly attacks?: AttackQueueService,
   ) {}
 
   tools() {
-    return buildTools({ db: this.db, repo: this.repo, agents: this.agents, graph: this.graph, llm: this.llm });
+    return buildTools({ db: this.db, repo: this.repo, agents: this.agents, graph: this.graph, llm: this.llm, attacks: this.attacks });
   }
 
   /** Para testes: injeta um modelo falso. */

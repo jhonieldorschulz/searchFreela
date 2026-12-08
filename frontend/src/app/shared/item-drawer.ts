@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService, errMsg } from '../core/api.service';
 import { AppState } from '../core/app-state';
 import { CLASS_HINT, CLASS_STYLE, STAGE_LABEL, STATUS_LABEL, effectiveScore } from '../domain/kinds';
@@ -15,7 +16,7 @@ const EVENT_LABEL: Record<EventType, string> = {
 /** Painel lateral com o dossiê completo do job: análise, propostas, envio assistido e acompanhamento. */
 @Component({
   selector: 'sf-item-drawer',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'close()' },
   template: `
@@ -65,16 +66,23 @@ const EVENT_LABEL: Record<EventType, string> = {
             @if (attacking()) {
               <div class="flex items-center gap-3 rounded-lg border border-violet-400/30 bg-violet-400/5 p-3 text-sm">
                 <span class="h-2 w-2 animate-pulse rounded-full bg-violet-300"></span>
-                {{ stageLabel[d.attack!.stage] }}
-                <span class="ml-auto text-xs text-sf-muted">modelos gratuitos levam 1–5 min; pode fechar este painel</span>
+                <span>
+                  {{ stageLabel[d.attack!.stage] }}@if (d.attack!.stage === 'fila' && d.attack!.position) { ({{ d.attack!.position }}º) }
+                  <span class="block text-xs text-sf-muted">modelos gratuitos levam 1–5 min; pode fechar este painel e acompanhar na <a routerLink="/esteira" class="text-sf-accent hover:underline" (click)="close()">Esteira</a></span>
+                </span>
+                @if (d.attack!.jobId) {
+                  <button type="button" class="ml-auto shrink-0 text-xs text-sf-muted hover:text-red-300" (click)="cancelAttack(d.attack!.jobId!)">cancelar</button>
+                }
               </div>
             } @else if (!d.proposals.length || d.attack?.stage === 'ignorado') {
               <div class="rounded-lg border border-sf-border bg-sf-surface p-3">
                 @if (d.attack?.stage === 'ignorado') {
                   <p class="text-sm text-amber-300">✋ O estrategista recomenda não atacar: {{ d.analysis?.motivo }}</p>
                   <button type="button" class="btn mt-2" (click)="attack(true)">Escrever proposta mesmo assim</button>
-                } @else if (d.attack?.stage === 'erro') {
-                  <p class="text-sm text-red-300">Os agentes falharam: {{ d.attack?.error }}</p>
+                } @else if (d.attack?.stage === 'erro' || d.attack?.stage === 'cancelado') {
+                  <p class="text-sm" [class]="d.attack?.stage === 'erro' ? 'text-red-300' : 'text-sf-muted'">
+                    {{ d.attack?.stage === 'erro' ? 'Os agentes falharam: ' + (d.attack?.error ?? '') : 'Ataque cancelado.' }}
+                  </p>
                   <button type="button" class="btn btn-primary mt-2" (click)="attack()">Tentar de novo</button>
                 } @else {
                   <p class="text-sm text-sf-muted">Os agentes leem a página do job, avaliam a concorrência e escrevem 2 propostas revisadas.</p>
@@ -354,7 +362,24 @@ export class ItemDrawer {
   protected attack(force = false) {
     const id = this.state.openItemId()!;
     this.error.set(null);
-    this.api.attack(id, force).subscribe({ next: () => this.load(id), error: (e) => this.error.set(errMsg(e)) });
+    this.api.attack(id, force).subscribe({
+      next: () => {
+        this.load(id);
+        this.state.watchAttacks();
+      },
+      error: (e) => this.error.set(errMsg(e)),
+    });
+  }
+
+  protected cancelAttack(jobId: number) {
+    const id = this.state.openItemId()!;
+    this.api.cancelAttack(jobId).subscribe({
+      next: () => {
+        this.load(id);
+        this.state.watchAttacks();
+      },
+      error: (e) => this.error.set(errMsg(e)),
+    });
   }
 
   protected setStatus(status: ItemStatus) {

@@ -144,7 +144,13 @@ export class Explore implements OnInit {
   }
 
   protected attack(it: Item) {
-    this.api.attack(it.id).subscribe({ next: () => this.state.open(it.id), error: (e) => this.error.set(errMsg(e)) });
+    this.api.attack(it.id).subscribe({
+      next: () => {
+        this.state.watchAttacks();
+        this.state.open(it.id);
+      },
+      error: (e) => this.error.set(errMsg(e)),
+    });
   }
 
   protected discard(it: Item) {

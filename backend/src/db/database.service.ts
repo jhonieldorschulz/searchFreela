@@ -143,6 +143,24 @@ const MIGRATIONS: string[] = [
       PRIMARY KEY (src, dst, rel)
     );
     CREATE INDEX ix_kg_edges_dst ON kg_edges(dst, rel);`,
+  // 4: esteira de ataques (fila persistente: sobrevive a reinício e mostra o que cada job está fazendo)
+  `CREATE TABLE attack_jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      stage TEXT,
+      force INTEGER NOT NULL DEFAULT 0,
+      priority INTEGER NOT NULL DEFAULT 0,
+      origin TEXT NOT NULL DEFAULT 'painel',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      stages TEXT NOT NULL DEFAULT '[]',
+      enqueued_at TEXT NOT NULL,
+      started_at TEXT,
+      finished_at TEXT
+    );
+    CREATE INDEX ix_attack_jobs_status ON attack_jobs(status, priority DESC, id);
+    CREATE INDEX ix_attack_jobs_item ON attack_jobs(item_id, id DESC);`,
 ];
 
 @Injectable()

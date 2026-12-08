@@ -8,6 +8,7 @@ import { LlmService } from '../llm/llm.service';
 import { CLASS_A, CLASS_B } from '../scoring/classes';
 import { fenceUntrusted } from '../security/guards';
 import { AgentsService } from './agents.service';
+import type { AttackQueueService } from './attack-queue.service';
 
 /**
  * Ferramentas do searchFreela no formato LangChain (nome + descrição + schema Zod + função).
@@ -20,6 +21,8 @@ export interface ToolDeps {
   db: DatabaseService;
   repo: WorkRepo;
   agents: AgentsService;
+  /** Esteira: o ataque pedido pelo copiloto/MCP respeita o mesmo limite de paralelismo do painel. */
+  attacks?: AttackQueueService;
   graph: KnowledgeGraphService;
   llm: LlmService;
 }
@@ -143,7 +146,7 @@ export function buildTools(d: ToolDeps) {
     async ({ id, forcar }) => {
       must(id);
       d.llm.assertBudgetFor(3);
-      const st = await d.agents.attack(id, !!forcar);
+      const st = d.attacks ? await d.attacks.runAndWait(id, !!forcar) : await d.agents.attack(id, !!forcar);
       const it = d.db.get(id)!;
       return json({
         resultado: st.stage, erro: st.error ?? null, nota: it.llmScore ?? it.score, classe: it.classe,

@@ -3,6 +3,8 @@ import 'reflect-metadata';
 import { loadDotEnv } from '../common/config';
 loadDotEnv();
 process.env.COLLECT_ON_START = 'false';
+// a coleta só enfileira ataques; quem processa a esteira é a API
+process.env.ATTACK_WORKER = 'off';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { CollectService } from '../collectors/collect.service';

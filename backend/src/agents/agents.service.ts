@@ -12,15 +12,27 @@ import { LlmService } from '../llm/llm.service';
 import { KnowledgeGraphService } from '../graph/knowledge-graph.service';
 import { UNTRUSTED_RULE, guardProposal, scanUntrusted } from '../security/guards';
 import { stripClaims, stripInternalRefs, unlistedClaims, unsupportedClaims, verifiedClaims } from './claims';
-import { AttackDeps, Draft, buildAttackGraph, needsRevision } from './attack.graph';
+import { AttackDeps, AttackStage as GraphStage, Draft, buildAttackGraph, needsRevision } from './attack.graph';
 import { CritiqueBatch, Drafts, EvidenceDraft, Followup, ProfileAudit, Retro, Strategy } from './schemas';
 
-export type AttackStage = 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro';
+export type AttackStage = 'fila' | 'batedor' | 'estrategista' | 'redator' | 'critico' | 'pronto' | 'ignorado' | 'erro' | 'cancelado';
 export interface AttackState {
   stage: AttackStage;
   startedAt: string;
   finishedAt?: string;
   error?: string;
+  /** Id do job na esteira, quando o ataque veio por ela. */
+  jobId?: number;
+  /** Posição na fila (1 = próximo), só quando stage = 'fila'. */
+  position?: number;
+}
+
+export interface AttackRunOptions {
+  /** Cancela o grafo entre nós (cancelamento manual ou timeout da esteira). */
+  signal?: AbortSignal;
+  onStage?: (stage: GraphStage) => void;
+  /** A esteira quer o erro original para decidir se tenta de novo. */
+  throwOnError?: boolean;
 }
 
 const ESTRATEGISTA = `Você é o estrategista de um freelancer brasileiro que está começando nas plataformas (conta nova, poucas ou nenhuma avaliação).
@@ -64,7 +76,6 @@ ${UNTRUSTED_RULE}`;
 @Injectable()
 export class AgentsService {
   private readonly log = new Logger(AgentsService.name);
-  readonly attacks = new Map<string, AttackState>();
 
   constructor(
     private readonly db: DatabaseService,
@@ -268,14 +279,19 @@ export class AgentsService {
   }
 
   // ---------- Orquestração (LangGraph) ----------
-  private attackGraph() {
+  private attackGraph(onStage?: (stage: GraphStage) => void, signal?: AbortSignal) {
     const deps: AttackDeps = {
-      onStage: (id, stage) => this.attacks.set(id, { ...(this.attacks.get(id) ?? { startedAt: new Date().toISOString() }), stage }),
+      // cancelado ou estourou o tempo: o próximo nó nem começa (e nada é salvo depois do abort)
+      onStage: (_id, stage) => {
+        signal?.throwIfAborted();
+        onStage?.(stage);
+      },
       scout: (id) => this.scout(id),
       strategize: (id, flags, hints) => this.analyze(id, flags, hints),
       write: (id, s) => this.write(id, s),
       critique: (id, d) => this.critique(id, d),
       save: async (id, drafts) => {
+        signal?.throwIfAborted();
         this.repo.replaceDrafts(id, drafts.map((x) => this.finalize(x)).map((d) => ({
           variant: d.variant, approach: d.approach, text: d.text, price: d.price, timeline: d.timeline,
           critique: d.critique
@@ -292,47 +308,21 @@ export class AgentsService {
     return buildAttackGraph(deps);
   }
 
-  /** Dispara o grafo em segundo plano; a interface acompanha por GET /items/:id/dossier. */
-  startAttack(itemId: string, force = false): AttackState {
-    this.mustGet(itemId);
-    const cur = this.attacks.get(itemId);
-    if (cur && !cur.finishedAt) return cur;
-    this.llm.assertBudgetFor(3);
-    const state: AttackState = { stage: 'batedor', startedAt: new Date().toISOString() };
-    this.attacks.set(itemId, state);
-    void this.attack(itemId, force).catch(() => undefined);
-    return state;
-  }
-
-  async attack(itemId: string, force = false): Promise<AttackState> {
-    const finish = (patch: Partial<AttackState>) => {
-      const s = { ...(this.attacks.get(itemId) ?? { startedAt: new Date().toISOString(), stage: 'batedor' as const }), ...patch, finishedAt: new Date().toISOString() };
-      this.attacks.set(itemId, s);
-      return s;
-    };
+  /**
+   * Roda o grafo de ataque inteiro e devolve o desfecho. Quem agenda, limita a concorrência, aplica timeout e
+   * guarda o progresso é a esteira (AttackQueueService); aqui só a execução.
+   */
+  async attack(itemId: string, force = false, opts: AttackRunOptions = {}): Promise<AttackState> {
+    const startedAt = new Date().toISOString();
     try {
-      this.attacks.set(itemId, { stage: 'batedor', startedAt: new Date().toISOString() });
-      const out = await this.attackGraph().invoke({ itemId, force });
-      return finish({ stage: out.outcome === 'ignorado' ? 'ignorado' : 'pronto' });
+      this.mustGet(itemId);
+      const out = await this.attackGraph(opts.onStage, opts.signal).invoke({ itemId, force }, { signal: opts.signal });
+      return { stage: out.outcome === 'ignorado' ? 'ignorado' : 'pronto', startedAt, finishedAt: new Date().toISOString() };
     } catch (e) {
+      if (opts.throwOnError) throw e;
       this.log.warn(`Ataque em ${itemId} falhou: ${(e as Error).message}`);
-      return finish({ stage: 'erro', error: (e as Error).message });
+      return { stage: 'erro', startedAt, finishedAt: new Date().toISOString(), error: (e as Error).message };
     }
-  }
-
-  /** Usado pela coleta: prepara automaticamente os melhores jobs novos (limitado pela cota). */
-  async autoAttack(items: Item[]): Promise<number> {
-    if (!this.enabled) return 0;
-    const max = Number(env('AUTO_ATTACK_MAX', this.llm.dailyLimit ? '1' : '3'));
-    const targets = items.filter((i) => i.kind === 'freela' && i.classe === 'A').slice(0, max);
-    let n = 0;
-    for (const it of targets) {
-      const r = this.llm.remaining();
-      if (r !== null && r < this.llm.reserve / 2) break; // guarda cota para os ataques que você escolher
-      const res = await this.attack(it.id);
-      if (res.stage === 'pronto') n++;
-    }
-    return n;
   }
 
   // ---------- Sentinela ----------

@@ -5,6 +5,7 @@ import { DatabaseService } from '../db/database.service';
 import { EVENT_TYPES, EventType, EvidenceInput, ProposalStatus, WorkRepo } from '../db/work.repo';
 import { FullProfile, ProfileService } from '../scoring/profile.service';
 import { AgentsService } from './agents.service';
+import { AttackQueueService } from './attack-queue.service';
 import { CopilotService } from './copilot.service';
 import { LlmService, LlmUnavailableError } from '../llm/llm.service';
 
@@ -28,6 +29,7 @@ export class AgentsController {
     private readonly collect: CollectService,
     private readonly llm: LlmService,
     private readonly copilot: CopilotService,
+    private readonly attacks: AttackQueueService,
   ) {}
 
   /** Qual motor de IA está ligado, modelos e cota do dia. */
@@ -76,22 +78,77 @@ export class AgentsController {
       enrichedAt: intel?.enrichedAt ?? null,
       proposals: this.repo.proposalsFor(id),
       events: this.repo.eventsFor(id),
-      attack: this.agents.attacks.get(id) ?? null,
+      attack: this.attacks.stateFor(id),
       evidence: ((intel?.analysis?.evidenciasRelevantes ?? []) as number[])
         .map((eid) => this.repo.getEvidence(eid))
         .filter(Boolean),
     });
   }
 
+  /** Põe o job na esteira e responde na hora; o progresso vem pelo dossiê ou por GET /attacks. */
   @Post('items/:id/attack')
   attack(@Param('id') id: string, @Query('force') force?: string) {
     if (!this.agents.enabled) throw new BadRequestException(new LlmUnavailableError().message);
+    this.mustItem(id);
+    const active = this.attacks.stateFor(id);
+    if (active && !active.finishedAt) return ok(active);
     try {
-      return ok(this.agents.startAttack(id, force === 'true'));
+      this.attacks.enqueue([id], { force: force === 'true', priority: 1 });
     } catch (e) {
-      if (e instanceof NotFoundException) throw e;
       throw new BadRequestException((e as Error).message);
     }
+    return ok(this.attacks.stateFor(id));
+  }
+
+  // ---------- esteira de ataques ----------
+  /** Painel da esteira: fila, rodando, terminados nas últimas `hours` horas, cota e estimativa. */
+  @Get('attacks')
+  board(@Query('hours') hours?: string) {
+    return ok(this.attacks.board(Math.min(24 * 7, Math.max(1, Number(hours ?? 24) || 24))));
+  }
+
+  /** Enfileira vários jobs de uma vez. Não bloqueia: cada um roda quando houver vaga e cota. */
+  @Post('attacks')
+  enqueue(@Body() body: { ids: string[]; force?: boolean }) {
+    const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 50) : [];
+    if (!ids.length) throw new BadRequestException('Informe os ids dos jobs');
+    return guard(async () => ok(this.attacks.enqueue(ids, { force: !!body.force })));
+  }
+
+  @Post('attacks/:id/cancel')
+  cancelAttack(@Param('id') id: string) {
+    return ok(this.attacks.cancel(Number(id)));
+  }
+
+  @Post('attacks/:id/retry')
+  retryAttack(@Param('id') id: string) {
+    return guard(async () => ok(this.attacks.retry(Number(id))));
+  }
+
+  /** Esvazia a fila (o que já está rodando termina). */
+  @Post('attacks/cancel-queued')
+  cancelQueued() {
+    return ok({ cancelled: this.attacks.cancelQueued() });
+  }
+
+  /** Tira da lista os terminados; propostas e análises continuam salvas. */
+  @Delete('attacks/finished')
+  clearFinished() {
+    return ok({ removed: this.attacks.clearFinished() });
+  }
+
+  /** Propostas pré-encaminhadas: tudo que está pronto para você revisar, copiar e enviar na plataforma. */
+  @Get('proposals/ready')
+  ready() {
+    return ok(this.repo.readyToSend().flatMap(({ itemId, proposals }) => {
+      const item = this.db.get(itemId);
+      if (!item) return [];
+      const a = this.repo.getIntel(itemId)?.analysis;
+      return [{
+        item, proposals,
+        analysis: a ? { decisao: a.decisao, chanceVitoria: a.chanceVitoria, adequacao: a.adequacao, precoSugerido: a.precoSugerido, prazoSugerido: a.prazoSugerido, angulo: a.angulo, motivo: a.motivo } : null,
+      }];
+    }));
   }
 
   @Post('items/import')
