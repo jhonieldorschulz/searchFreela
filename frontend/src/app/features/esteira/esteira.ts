@@ -4,6 +4,7 @@ import { AppState } from '../../core/app-state';
 import { CLASS_B, CLASS_STYLE } from '../../domain/kinds';
 import { AttackJob, Item, Proposal, ReadyProposal } from '../../domain/types';
 import { relative } from '../../shared/format';
+import { BidFields } from '../../shared/bid-fields';
 
 const STEPS = [
   { key: 'batedor', label: 'Batedor' },
@@ -32,6 +33,7 @@ function dur(sec: number): string {
  */
 @Component({
   selector: 'sf-esteira',
+  imports: [BidFields],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex flex-wrap items-end justify-between gap-4">
@@ -225,12 +227,14 @@ function dur(sec: number): string {
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-sf-muted">
                   <button type="button" class="hover:text-sf-text" (click)="toggleExpand(r.item.id)">{{ expanded().has(r.item.id) ? 'recolher' : 'ler tudo' }}</button>
                   <span>{{ p.text.length }} caracteres</span>
-                  @if (p.price) { <span>· {{ p.price }}</span> }
-                  @if (p.timeline) { <span>· {{ p.timeline }}</span> }
+                  @if (!p.bid && p.price) { <span>· {{ p.price }}</span> }
+                  @if (!p.bid && p.timeline) { <span>· {{ p.timeline }}</span> }
                   @if (p.critique?.problemas?.length) {
                     <span class="text-amber-300" [title]="p.critique!.problemas.join('\\n')">· ⚠ {{ p.critique!.problemas.length }} ponto(s) para revisar</span>
                   }
                 </div>
+
+                @if (p.bid) { <div class="mt-3"><sf-bid-fields [proposal]="p" [budget]="r.item.budget" /></div> }
 
                 <footer class="mt-3 flex flex-wrap items-center gap-2">
                   <button type="button" class="btn btn-primary" (click)="copyAndOpen(r, p)">

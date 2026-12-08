@@ -8,6 +8,7 @@ import { attackScore } from '../scoring/classes';
 import { keywordScore } from '../scoring/keyword-scorer';
 import { ProfileService } from '../scoring/profile.service';
 import { buildDossier, describeItem, platformFormat } from './context';
+import { fitBid, formatBid } from './budget';
 import { LlmService } from '../llm/llm.service';
 import { KnowledgeGraphService } from '../graph/knowledge-graph.service';
 import { UNTRUSTED_RULE, guardProposal, scanUntrusted } from '../security/guards';
@@ -199,14 +200,19 @@ export class AgentsService {
       user: `${brief}\n\nEscreva as 2 variantes no idioma ${fmt.idioma}, cada uma com no máximo ${fmt.maxChars} caracteres.`,
     });
     const links = this.allowedLinks();
-    return out.variantes.slice(0, 2).map((v, i) => ({
-      variant: v.nome?.trim() || String.fromCharCode(65 + i),
-      approach: v.abordagem,
-      text: v.texto.trim(),
-      price: v.preco,
-      timeline: v.prazo,
-      guardIssues: guardProposal(v.texto, links),
-    }));
+    return out.variantes.slice(0, 2).map((v, i) => {
+      // o modelo sugere o valor, o código confere moeda e faixa do cliente (o campo da plataforma só aceita número)
+      const bid = fitBid({ amount: v.valorLance, text: v.preco, days: v.prazoDias, timeline: v.prazo }, it.budget) ?? undefined;
+      return {
+        variant: v.nome?.trim() || String.fromCharCode(65 + i),
+        approach: v.abordagem,
+        text: v.texto.trim(),
+        price: bid ? formatBid(bid) : v.preco,
+        timeline: bid?.days ? `${bid.days} dias` : v.prazo,
+        bid,
+        guardIssues: guardProposal(v.texto, links),
+      };
+    });
   }
 
   // ---------- Crítico ----------
@@ -293,9 +299,9 @@ export class AgentsService {
       save: async (id, drafts) => {
         signal?.throwIfAborted();
         this.repo.replaceDrafts(id, drafts.map((x) => this.finalize(x)).map((d) => ({
-          variant: d.variant, approach: d.approach, text: d.text, price: d.price, timeline: d.timeline,
+          variant: d.variant, approach: d.approach, text: d.text, price: d.price, timeline: d.timeline, bid: d.bid,
           critique: d.critique
-            ? { ...d.critique, problemas: [...d.critique.problemas, ...(d.guardIssues ?? []).map((g) => `Ainda: ${g}`)] }
+            ? { ...d.critique, problemas: [...d.critique.problemas, ...(d.guardIssues ?? []).map((g) => `Ainda: ${g}`), ...(d.bid?.adjusted ? [d.bid.adjusted] : [])] }
             : undefined,
           critiqueScore: d.critique?.nota,
         })));

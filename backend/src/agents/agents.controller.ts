@@ -173,7 +173,7 @@ export class AgentsController {
 
   // ---------- propostas ----------
   @Patch('proposals/:id')
-  updateProposal(@Param('id') id: string, @Body() body: { text?: string; price?: string; timeline?: string; status?: ProposalStatus }) {
+  updateProposal(@Param('id') id: string, @Body() body: { text?: string; price?: string; timeline?: string; status?: ProposalStatus; bid?: { amount?: number; days?: number } }) {
     if (body?.status && !['rascunho', 'descartada'].includes(body.status)) {
       throw new BadRequestException('Use /sent para marcar como enviada');
     }

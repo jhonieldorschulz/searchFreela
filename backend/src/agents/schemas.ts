@@ -14,7 +14,7 @@ export const Strategy = z.object({
   angulo: z.string().describe('O ângulo vencedor: o diferencial do perfil que mais pesa PARA ESTE cliente'),
   evidenciasRelevantes: z.array(z.number().int()).describe('ids do arsenal que provam competência para este job (só ids existentes)'),
   perguntasInteligentes: z.array(z.string()).describe('1 a 3 perguntas que mostram domínio e ajudam a fechar o escopo'),
-  precoSugerido: z.string().describe('Valor sugerido com moeda e racional curto (considere orçamento do cliente e que a conta é nova)'),
+  precoSugerido: z.string().describe('Valor sugerido NA MOEDA DO ORÇAMENTO DO JOB, dentro da faixa do cliente, com racional curto (a conta é nova). Escreva o número sem separador de milhar: "INR 25000", não "INR 25,000" nem "25.000"'),
   prazoSugerido: z.string().describe('Prazo realista de entrega'),
 });
 export type Strategy = z.infer<typeof Strategy>;
@@ -26,8 +26,10 @@ export const Drafts = z.object({
         nome: z.string().describe('"A" ou "B"'),
         abordagem: z.string().describe('Em poucas palavras, a abordagem desta variante (ex.: "diagnóstico + plano", "prova + resultado")'),
         texto: z.string().describe('Texto completo da proposta, pronto para colar'),
-        preco: z.string(),
+        preco: z.string().describe('Valor com moeda, sem separador de milhar (ex.: "INR 25000", "USD 18/h")'),
         prazo: z.string(),
+        valorLance: z.number().nullable().describe('Só o número do lance para o campo da plataforma, na moeda do orçamento do job e dentro da faixa do cliente (ex.: 25000). null se não houver valor'),
+        prazoDias: z.number().int().nullable().describe('Prazo de entrega em dias corridos (ex.: 10). null se não souber'),
       }),
     )
     .describe('Exatamente 2 variantes com abordagens diferentes'),

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { BidFields } from './bid-fields';
 import { ApiService, errMsg } from '../core/api.service';
 import { AppState } from '../core/app-state';
 import { CLASS_HINT, CLASS_STYLE, STAGE_LABEL, STATUS_LABEL, effectiveScore } from '../domain/kinds';
@@ -16,7 +17,7 @@ const EVENT_LABEL: Record<EventType, string> = {
 /** Painel lateral com o dossiê completo do job: análise, propostas, envio assistido e acompanhamento. */
 @Component({
   selector: 'sf-item-drawer',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, BidFields],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'close()' },
   template: `
@@ -167,6 +168,7 @@ const EVENT_LABEL: Record<EventType, string> = {
                     <label class="text-xs text-sf-muted">Valor<input class="input mt-1 w-full" [(ngModel)]="draftPrice" [readonly]="p.status === 'enviada'" /></label>
                     <label class="text-xs text-sf-muted">Prazo<input class="input mt-1 w-full" [(ngModel)]="draftTimeline" [readonly]="p.status === 'enviada'" /></label>
                   </div>
+                  @if (p.bid) { <div class="mt-2"><sf-bid-fields [proposal]="p" [budget]="d.item.budget" /></div> }
                   @if (p.status !== 'enviada') {
                     <div class="mt-3 flex flex-wrap items-center gap-2">
                       <button type="button" class="btn btn-primary" (click)="copyAndOpen(p)">

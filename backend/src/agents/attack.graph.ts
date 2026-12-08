@@ -1,4 +1,5 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { Bid } from './budget';
 import type { Critique, Strategy } from './schemas';
 
 /**
@@ -18,6 +19,8 @@ export interface Draft {
   text: string;
   price: string;
   timeline: string;
+  /** Lance conferido por código: moeda do projeto, dentro da faixa do cliente, prazo em dias. */
+  bid?: Bid;
   critique?: Pick<Critique, 'nota' | 'problemas' | 'pontosFortes'>;
   /** Problemas detectados por código (contato, links), somados à crítica do modelo. */
   guardIssues?: string[];

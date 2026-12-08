@@ -230,6 +230,8 @@ export interface Proposal {
   timeline?: string;
   critique?: { nota: number; problemas: string[]; pontosFortes: string[] };
   critiqueScore?: number;
+  /** Lance para os campos da plataforma: número puro na moeda do projeto e prazo em dias. */
+  bid?: { amount: number; currency: string; hourly: boolean; days: number | null; adjusted?: string };
   status: 'rascunho' | 'enviada' | 'descartada';
   createdAt: string;
   sentAt?: string;

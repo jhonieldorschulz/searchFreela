@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService, now } from './database.service';
+import { Bid, fitBid } from '../agents/budget';
 
 export type ProposalStatus = 'rascunho' | 'enviada' | 'descartada';
 export type EventType = 'enviada' | 'visualizada' | 'respondida' | 'entrevista' | 'ganho' | 'perdido' | 'followup' | 'nota';
@@ -15,6 +16,8 @@ export interface Proposal {
   timeline?: string;
   critique?: { nota: number; problemas: string[]; pontosFortes: string[] };
   critiqueScore?: number;
+  /** Lance para os campos da plataforma: valor puro na moeda do projeto e prazo em dias. */
+  bid?: Bid;
   status: ProposalStatus;
   createdAt: string;
   updatedAt: string;
@@ -127,6 +130,8 @@ export class WorkRepo {
     return {
       id: r.id, itemId: r.item_id, variant: r.variant, approach: r.approach ?? undefined, text: r.text,
       price: r.price ?? undefined, timeline: r.timeline ?? undefined, critique: p(r.critique, undefined),
+      // propostas antigas não têm o lance estruturado: deriva do texto do preço
+      bid: p<Bid | undefined>(r.bid, undefined) ?? fitBid({ text: r.price, timeline: r.timeline }, null) ?? undefined,
       critiqueScore: r.critique_score ?? undefined, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
       sentAt: r.sent_at ?? undefined,
     };
@@ -149,11 +154,11 @@ export class WorkRepo {
     try {
       this.db.prepare("UPDATE proposals SET status = 'descartada', updated_at = ? WHERE item_id = ? AND status = 'rascunho'").run(t, itemId);
       const ins = this.db.prepare(`
-        INSERT INTO proposals (item_id, variant, approach, text, price, timeline, critique, critique_score, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?)`);
+        INSERT INTO proposals (item_id, variant, approach, text, price, timeline, critique, critique_score, bid, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?)`);
       for (const d of drafts) {
         ins.run(itemId, d.variant, d.approach ?? null, d.text, d.price ?? null, d.timeline ?? null,
-          d.critique ? JSON.stringify(d.critique) : null, d.critiqueScore ?? null, t, t);
+          d.critique ? JSON.stringify(d.critique) : null, d.critiqueScore ?? null, d.bid ? JSON.stringify(d.bid) : null, t, t);
       }
       this.db.exec('COMMIT');
     } catch (e) {
@@ -163,12 +168,13 @@ export class WorkRepo {
     return this.proposalsFor(itemId);
   }
 
-  updateProposal(id: number, patch: { text?: string; price?: string; timeline?: string; status?: ProposalStatus }) {
+  updateProposal(id: number, patch: { text?: string; price?: string; timeline?: string; status?: ProposalStatus; bid?: Partial<Pick<Bid, 'amount' | 'days'>> }) {
     const cur = this.getProposal(id);
     if (!cur) return undefined;
-    this.db.prepare('UPDATE proposals SET text = ?, price = ?, timeline = ?, status = ?, updated_at = ? WHERE id = ?').run(
+    const bid = patch.bid && cur.bid ? { ...cur.bid, ...patch.bid, adjusted: undefined } : cur.bid;
+    this.db.prepare('UPDATE proposals SET text = ?, price = ?, timeline = ?, status = ?, bid = ?, updated_at = ? WHERE id = ?').run(
       patch.text ?? cur.text, patch.price ?? cur.price ?? null, patch.timeline ?? cur.timeline ?? null,
-      patch.status ?? cur.status, now(), id,
+      patch.status ?? cur.status, bid ? JSON.stringify(bid) : null, now(), id,
     );
     return this.getProposal(id);
   }

@@ -161,6 +161,8 @@ const MIGRATIONS: string[] = [
     );
     CREATE INDEX ix_attack_jobs_status ON attack_jobs(status, priority DESC, id);
     CREATE INDEX ix_attack_jobs_item ON attack_jobs(item_id, id DESC);`,
+  // 5: lance estruturado da proposta (número puro, moeda do projeto, prazo em dias) para colar no campo da plataforma
+  `ALTER TABLE proposals ADD COLUMN bid TEXT;`,
 ];
 
 @Injectable()

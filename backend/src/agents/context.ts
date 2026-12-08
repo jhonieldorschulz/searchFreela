@@ -2,6 +2,7 @@ import { Item } from '../common/types';
 import { Evidence } from '../db/work.repo';
 import { FullProfile } from '../scoring/profile.service';
 import { fenceUntrusted } from '../security/guards';
+import { parseBudget } from './budget';
 
 export interface PlatformFormat {
   idioma: 'pt-BR' | 'en';
@@ -81,6 +82,15 @@ export function buildDossier(profile: FullProfile, evidence: Evidence[]): string
   ].join('\n');
 }
 
+/** Faixa do cliente lida por código, por extenso, para o modelo não trocar moeda nem errar separador. */
+export function describeBudget(item: Item): string {
+  const b = parseBudget(item.budget);
+  if (!b) return '';
+  const faixa = [b.min !== null ? `mínimo ${b.min}` : '', b.max !== null ? `máximo ${b.max}` : ''].filter(Boolean).join(', ');
+  return `<lance moeda="${b.currency}" tipo="${b.hourly ? 'por hora' : 'valor fixo'}">O campo de lance da plataforma aceita só número, em ${b.currency}` +
+    `${faixa ? ` (${faixa})` : ''}. Sugira o valor nessa moeda e dentro dessa faixa, escrito sem separador de milhar (ex.: ${b.currency} ${b.min ?? b.max}).</lance>`;
+}
+
 export function describeItem(item: Item, pageText?: string): string {
   return [
     '<job>',
@@ -94,6 +104,7 @@ export function describeItem(item: Item, pageText?: string): string {
       1,
     ),
     '</job>',
+    describeBudget(item),
     pageText ? `<pagina_do_job>\n${fenceUntrusted(pageText)}\n</pagina_do_job>` : '',
   ].join('\n');
 }
